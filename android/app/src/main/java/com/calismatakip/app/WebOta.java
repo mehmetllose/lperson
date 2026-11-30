@@ -47,6 +47,31 @@ public final class WebOta {
         this.webView = webView;
     }
 
+    /** Tema / ana ekran düzeni gibi kullanıcı tercihleri: WebView depolaması silinse de korunur. */
+    @JavascriptInterface
+    public void prefSet(String key, String value) {
+        try {
+            if (key == null) return;
+            SharedPreferences sp = activity.getSharedPreferences("lperson_ui_prefs", Context.MODE_PRIVATE);
+            if (value == null) sp.edit().remove(key).apply();
+            else sp.edit().putString(key, value).apply();
+        } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public String prefAll() {
+        try {
+            SharedPreferences sp = activity.getSharedPreferences("lperson_ui_prefs", Context.MODE_PRIVATE);
+            JSONObject o = new JSONObject();
+            for (java.util.Map.Entry<String, ?> e : sp.getAll().entrySet()) {
+                if (e.getValue() instanceof String) o.put(e.getKey(), (String) e.getValue());
+            }
+            return o.toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
     @JavascriptInterface
     public boolean isBusy() { return busy; }
 

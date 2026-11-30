@@ -1,8 +1,8 @@
 {
-    "version":  "1.1.32",
+    "version":  "1.1.35",
     "apkUrl":  "https://lperson.web.app/lperson-latest.apk",
-    "notes":  "## Herkes\n- Uygulamaya özel bildirim sesi.\n- Bildirimler daha hızlı ve tek sefer gelir.\n- Vardiya bildirimlerinde vardiya adı.\n- Saatlik izin talebi ve takvimde gösterimi.\n- Yardım kaydı onay beklemeden işlenir.\n- Güncellemeler artık uygulama içinden hızlıca gelir.\n\n## Patron\n- Vardiyaya özel konum QR kodu.\n",
-    "publishedAt":  "2026-11-30T15:43:13.8679896Z",
+    "notes":  "## Herkes\n- Profilim: fotoğraf, takma ad, telefon ve kısa tanıtım.\n- Profil fotoğrafları listelerde görünür.\n- Piksel ve Retro yazı tiplerinde düzen bozulmaz.\n- Güncelle düğmesi düzeltildi.\n\n## Patron\n- Konum QR kodlarında ad, şube, konum ve vardiyalar görünür.\n- Görevler sayfası sadeleşti.\n- Puan kurallarında kaydet çubuğu düzeltildi.\n",
+    "publishedAt":  "2026-11-30T19:07:12.4873696Z",
     "minNativeCode":  134,
     "webVersion":  "1.1.35",
     "webNotes":  "## Herkes\n- Profilim: fotoğraf, takma ad, telefon ve kısa tanıtım.\n- Profil fotoğrafları listelerde görünür.\n- Piksel ve Retro yazı tiplerinde düzen bozulmaz.\n- Güncelle düğmesi düzeltildi.\n\n## Patron\n- Konum QR kodlarında ad, şube, konum ve vardiyalar görünür.\n- Görevler sayfası sadeleşti.\n- Puan kurallarında kaydet çubuğu düzeltildi.\n",
