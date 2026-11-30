@@ -10212,7 +10212,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.31"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.32"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -12215,12 +12215,14 @@
     function persistAppUpdatePending() {
       try {
         if (_appUpdatePending?.latest && _appUpdatePending?.url
-          && appUpdateCmp(_appUpdatePending.latest, staffInstalledAppVersion()) > 0) {
+          && appUpdateCmp(_appUpdatePending.latest, pendingBaseVersion()) > 0) {
           localStorage.setItem("ct_app_update_pending", JSON.stringify({
             latest: String(_appUpdatePending.latest),
             url: String(_appUpdatePending.url),
             installed: String(_appUpdatePending.installed || staffInstalledAppVersion()),
             notes: String(_appUpdatePending.notes || ""),
+            kind: String(_appUpdatePending.kind || ""),
+            manifest: String(_appUpdatePending.manifest || ""),
             t: Date.now(),
           }));
         } else {
@@ -12232,10 +12234,19 @@
       _appUpdatePending = null;
       try { localStorage.removeItem("ct_app_update_pending"); } catch (e) {}
     }
+    /** Bekleyen güncellemenin karşılaştırılacağı sürüm: web (OTA) ise çalışan web paketi, APK ise yüklü APK. */
+    function pendingBaseVersion() {
+      return _appUpdatePending && _appUpdatePending.kind === "web" ? APP_WEB_VERSION : staffInstalledAppVersion();
+    }
     function restoreAppUpdatePendingFromCache() {
       try {
         const o = JSON.parse(localStorage.getItem("ct_app_update_pending") || "null");
         if (!o?.latest || !o?.url) return false;
+        if (o.kind === "web") {
+          if (!window.AndroidWebOta || appUpdateCmp(o.latest, APP_WEB_VERSION) <= 0) { localStorage.removeItem("ct_app_update_pending"); return false; }
+          _appUpdatePending = { latest: String(o.latest), url: String(o.url), installed: APP_WEB_VERSION, notes: String(o.notes || ""), kind: "web", manifest: String(o.manifest || "") };
+          return true;
+        }
         const installed = staffInstalledAppVersion();
         if (appUpdateCmp(o.latest, installed) <= 0) {
           localStorage.removeItem("ct_app_update_pending");
@@ -12258,7 +12269,7 @@
         && _appUpdatePending
         && _appUpdatePending.url
         && _appUpdatePending.latest
-        && appUpdateCmp(_appUpdatePending.latest, staffInstalledAppVersion()) > 0);
+        && appUpdateCmp(_appUpdatePending.latest, pendingBaseVersion()) > 0);
     }
     /** QR butonu Güncelle görünümünde mi — tarama asla açılmamalı. */
     function qrBtnIsUpdateMode() {
@@ -12275,6 +12286,7 @@
     }
     function staffForceUpdateActive() {
       if (canInstallLegacyApk()) return false;
+      if (_appUpdatePending && _appUpdatePending.kind === "web" && _appUpdatePending.failed) return false;
       return !!(forceStaffAppUpdateEnabled() && staffUpdateAvailable());
     }
     /** Zorunlu güncellemede QR tarama: kontrol bitene veya güncelleme bitene kadar kapalı. */
@@ -12789,7 +12801,7 @@
       const go = document.getElementById("app-update-card-go");
       if (!go) return;
       const has = !!(window.AndroidUpdater && _appUpdatePending?.url && _appUpdatePending?.latest
-        && appUpdateCmp(_appUpdatePending.latest, staffInstalledAppVersion()) > 0);
+        && appUpdateCmp(_appUpdatePending.latest, pendingBaseVersion()) > 0);
       go.style.display = has ? "" : "none";
       go.textContent = _qrUpdateDownloading ? "İndiriliyor…" : ("Şimdi güncelle" + (has ? (" v" + _appUpdatePending.latest) : ""));
       go.disabled = !!_qrUpdateDownloading;
@@ -12814,7 +12826,7 @@
         if (!wv || appUpdateCmp(wv, APP_WEB_VERSION) <= 0) return false;
         if (!(window.AndroidWebOta && AndroidWebOta.apply)) return false;
         if (r.minNative && AndroidWebOta.nativeCode && AndroidWebOta.nativeCode() < r.minNative) return false;
-        _appUpdatePending = { latest: wv, url: "", installed: APP_WEB_VERSION, notes: String(r.webNotes || "").slice(0, 1200), kind: "web", manifest: r.webManifest || "https://lperson.web.app/ota/manifest.json" };
+        _appUpdatePending = { latest: wv, url: "ota:" + wv, installed: APP_WEB_VERSION, notes: String(r.webNotes || "").slice(0, 1200), kind: "web", manifest: r.webManifest || "https://lperson.web.app/ota/manifest.json" };
         persistAppUpdatePending();
         appUpdateSetLast("v" + wv + " mevcut");
         appUpdateStatus("v" + wv + " mevcut.");
@@ -12838,6 +12850,7 @@
           try { if (window.onAppUpdateProgress) window.onAppUpdateProgress(100); } catch (e) {}
         } else {
           try { _qrUpdateDownloading = false; _qrUpdatePct = -1; } catch (e) {}
+          try { p.failed = true; } catch (e) {}
           showToast("Güncelleme indirilemedi: " + (msg || "hata"), "warn");
           try { syncStaffForceUpdateUi(); } catch (e) {}
           try { syncAppUpdateCardGo(); } catch (e) {}
@@ -34597,14 +34610,14 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     let _helpAutoBusy = false;
     async function autoApprovePendingHelpVisits() {
       if (_helpAutoBusy || !currentUser || !(currentUser.role === "patron" || canManageCompanyLeaves())) return;
-      const pend = getRequests().filter(r => r && r.type === "help_visit" && r.status === "pending" && (!r.companyId || r.companyId === currentUser.companyId));
+      const pend = getRequests().filter(r => r && r.type === "help_visit" && (r.status === "pending" || (r.status === "approved" && r.autoApproved && !r.perfOk)) && (!r.companyId || r.companyId === currentUser.companyId));
       if (!pend.length) return;
       _helpAutoBusy = true;
       try {
         for (const r of pend) {
           r.status = "approved"; r.autoApproved = true; r.resolvedAt = new Date().toISOString();
           if (r.pts == null) r.pts = getHelpVisitPoints();
-          try { await writeHelpVisitPerf(r, true); await fsSetDoc("requests", r.id, r); } catch (e) { console.warn("help auto", e); }
+          try { await writeHelpVisitPerf(r, true); r.perfOk = true; await fsSetDoc("requests", r.id, r); } catch (e) { console.warn("help auto", e); }
         }
         localCacheSave();
       } finally { _helpAutoBusy = false; }
@@ -34645,7 +34658,14 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           return { ok: false, error: e2 };
         }
       }
-      if (req.status === "approved") { try { await writeHelpVisitPerf(req, true); } catch (e) {} }
+      if (req.status === "approved") {
+        try {
+          await writeHelpVisitPerf(req, true);
+          req.perfOk = true;
+          localCacheSave();
+          await fsSetDoc("requests", req.id, { perfOk: true }, { merge: true });
+        } catch (e) { console.warn("help perf", e); }
+      }
       try { pushWorkerFeed({ title: "Yardım kaydı", body: `Yardıma geldin (${timeHHMM}), puanın işlendi. Bitirince çıkış kodunu okut ya da "Yardımı bitir"e bas.`, kind: "request_help" }); } catch (e) {}
       try { enqueueNewStaffRequest(req); } catch (e) {}
       try { updateReqNotifDot(); } catch (e) {}

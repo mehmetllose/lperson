@@ -1,0 +1,96 @@
+{
+ "version": "1.1.32",
+ "minNativeCode": 134,
+ "base": "https://lperson.web.app/",
+ "builtAt": "2026-11-30T15:44:55.146Z",
+ "files": [
+  {
+   "p": "apple-touch-icon.png",
+   "md5": "7ce78b935c6cc63b96e59b6f85593df2",
+   "size": 20045
+  },
+  {
+   "p": "ct-owner-build.js",
+   "local": true
+  },
+  {
+   "p": "ct-owner-build.owner.js",
+   "local": true
+  },
+  {
+   "p": "favicon-32.png",
+   "md5": "eafdd1eaf5a7d7d79b27692417ca4e6a",
+   "size": 1780
+  },
+  {
+   "p": "favicon.png",
+   "md5": "7ce78b935c6cc63b96e59b6f85593df2",
+   "size": 20045
+  },
+  {
+   "p": "index.html",
+   "md5": "396c80aed3154409fc6fc1bf6fa4523a",
+   "size": 2427551
+  },
+  {
+   "p": "intro/dash.png",
+   "md5": "238663ea0c605bc4276c05862ffc7fbb",
+   "size": 89885
+  },
+  {
+   "p": "intro/qr.png",
+   "md5": "be146397004e793893db0e405550972f",
+   "size": 75234
+  },
+  {
+   "p": "intro/shifts.png",
+   "md5": "63a08d503ddd26f0a7d2c0742fd4bc15",
+   "size": 98277
+  },
+  {
+   "p": "intro/tasks.png",
+   "md5": "90fde289f75e3ca074bd2148ca668510",
+   "size": 87085
+  },
+  {
+   "p": "lperson-notify.mp3",
+   "md5": "47dfe8b39b2f336f58270e431b473231",
+   "size": 3296
+  },
+  {
+   "p": "manifest.webmanifest",
+   "md5": "8b7a6bc481903aaa1fae102f626aa528",
+   "size": 687
+  },
+  {
+   "p": "overtime-icon-sm.png",
+   "md5": "9ba67c53ab5ee8d9206aadac54917c10",
+   "size": 2204
+  },
+  {
+   "p": "overtime-icon.png",
+   "md5": "5fe57e4da76f754fdaf522aeae5f501a",
+   "size": 499
+  },
+  {
+   "p": "vendor/cap-plugins.bundle.js",
+   "md5": "7a5a87b124c50534e5b7f0e3631dce69",
+   "size": 2465388
+  },
+  {
+   "p": "vendor/leaflet.css",
+   "md5": "c02c12fe5e21d2493070649584ca38b7",
+   "size": 14806
+  },
+  {
+   "p": "vendor/leaflet.js",
+   "md5": "35b48eb991f383702f153452506e07b2",
+   "size": 147552
+  },
+  {
+   "p": "vendor/qrcode.bundle.js",
+   "md5": "1d04cac6b8a6f327b328ad42ff638dbc",
+   "size": 68599
+  }
+ ]
+}
