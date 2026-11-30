@@ -4,8 +4,8 @@
     "notes":  "## Herkes\n- Güncelle düğmesi artık aynı sürümü tekrar kurdurmuyor.\n- Güncellemeler daha güvenilir.\n",
     "publishedAt":  "2026-11-30T22:27:29.5764629Z",
     "minNativeCode":  134,
-    "webVersion":  "1.1.39",
-    "webNotes":  "## Herkes\n- Piksel yazı tipinde rakamlar net ve okunur.\n- Profil fotoğrafı hızlı kaydedilir ve kartlarda görünür.\n- Daha canlı animasyonlar.\n\n## Patron\n- Ay görünümüne satır stilleri ve renkli gün yazısı seçeneği.\n- Ay görünümü renklerinde Varsayılan artık eski renkleri geri getirmiyor.\n",
+    "webVersion":  "1.1.40",
+    "webNotes":  "## Herkes\n- Piksel yazı tipi artık 8-bit atari başlık stilinde.\n- Profil fotoğrafı seçerken kırpma ve yakınlaştırma eklendi.\n- Fotoğraflar çerçevede ortalanıyor.\n",
     "webManifest":  "https://lperson.web.app/ota/manifest.json",
-    "webPublishedAt":  "2026-11-30T22:53:10.4449569Z"
+    "webPublishedAt":  "2026-11-30T23:21:21.7697163Z"
 }

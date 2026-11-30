@@ -10316,7 +10316,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.39"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.40"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -20809,7 +20809,7 @@ service cloud.firestore {
       { id: "inter", name: "Modern", fam: "'Inter', system-ui, sans-serif" },
       { id: "system", name: "Sistem", fam: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" },
       { id: "rounded", name: "Yuvarlak", fam: "'Nunito', sans-serif" },
-      { id: "pixel", name: "Piksel", fam: "'Pixelify Sans', monospace" },
+      { id: "pixel", name: "Piksel", fam: "'LpArcade', 'Pixelify Sans', monospace" },
       { id: "retro", name: "Retro ekran", fam: "'VT323', monospace" },
     ];
     function setLpFont(id) {
@@ -20818,6 +20818,7 @@ service cloud.firestore {
       if (id === "default") document.documentElement.removeAttribute("data-font");
       else document.documentElement.setAttribute("data-font", id);
       renderFontSettings();
+      setTimeout(() => { try { lpFitStats(); } catch (e) {} }, 60);
     }
     function renderFontSettings() {
       const box = document.getElementById("font-opts");
@@ -21095,7 +21096,7 @@ service cloud.firestore {
         const els = (root || document).querySelectorAll(".page.active :is(#month-stats .stat-value, .stat-card .stat-value, .stat-value)");
         const rx = /\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?/g;
         els.forEach((el, i) => {
-          if (el.children.length) return;
+          if (el.children.length || el.__lpCu) return;
           const txt = el.textContent || "";
           if (!/\d/.test(txt) || /^\s*[+−-]?\d{1,5}\s*$/.test(txt)) return;
           const key = (currentPage || "") + "|" + (el.closest("[id]")?.id || "") + "|" + i;
@@ -21105,13 +21106,13 @@ service cloud.firestore {
           while ((m = rx.exec(txt))) { parts.push(txt.slice(last, m.index)); const t = m[0]; const dec = (t.split(",")[1] || "").length; parts.push({ v: parseFloat(t.replace(/\./g, "").replace(",", ".")), dec, th: t.includes(".") || parseFloat(t.replace(/\./g, "").replace(",", ".")) >= 1000 && /\./.test(t) }); last = m.index + t.length; }
           parts.push(txt.slice(last));
           const fmt = (o, e) => { const n = o.v * e; let s = n.toFixed(o.dec); let [a, b] = s.split("."); if (o.th) a = a.replace(/\B(?=(\d{3})+(?!\d))/g, "."); return b ? a + "," + b : a; };
-          const t0 = performance.now(), dur = 750; let written = null;
+          const t0 = performance.now(), dur = 750; let written = null; el.__lpCu = 1;
           const step = now => {
-            if (written !== null && el.textContent !== written) return; // başka kod değiştirdi (ör. gizle)
-            const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+            if (written !== null && el.textContent !== written) { el.__lpCu = 0; return; } // başka kod değiştirdi (ör. gizle)
+            const p = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 3);
             written = p >= 1 ? txt : parts.map(x => typeof x === "string" ? x : fmt(x, e)).join("");
             el.textContent = written;
-            if (p < 1) requestAnimationFrame(step);
+            if (p < 1) requestAnimationFrame(step); else { el.__lpCu = 0; lpFitOne(el); }
           };
           requestAnimationFrame(step);
         });
@@ -21138,24 +21139,43 @@ service cloud.firestore {
         setTimeout(() => host.remove(), 1400);
       } catch (e) {}
     }
+    /** Piksel yazıda geniş sayılar kartın dışına taşmasın: tam piksel adımlarla küçült */
+    function lpFitStats(root) {
+      try {
+        const px = document.documentElement.getAttribute("data-font") === "pixel";
+        if (px && document.fonts && document.fonts.status !== "loaded" && !window._lpFitWait) { window._lpFitWait = 1; document.fonts.ready.then(() => { window._lpFitWait = 0; lpFitStats(); }); }
+        (root || document).querySelectorAll(".page.active .stat-value").forEach(el => { if (!el.__lpCu) lpFitOne(el, px); });
+      } catch (e) {}
+    }
+    function lpFitOne(el, px) {
+      try {
+        if (px === undefined) px = document.documentElement.getAttribute("data-font") === "pixel";
+        el.style.removeProperty("font-size");
+        if (!px || !el.clientWidth) return;
+        let fs = Math.round(parseFloat(getComputedStyle(el).fontSize) || 18);
+        while (el.scrollWidth > el.clientWidth + 1 && fs > 10) { fs -= 1; el.style.setProperty("font-size", fs + "px", "important"); }
+      } catch (e) {}
+    }
+    window.addEventListener("resize", () => { clearTimeout(window._lpFitT); window._lpFitT = setTimeout(() => lpFitStats(), 150); });
     function lpCountUp(root) {
+      try { lpFitStats(root); } catch (e) {}
       try { lpCountUpRich(root); } catch (e) {}
       try {
         if (document.documentElement.getAttribute("data-anim") !== "on") return;
         const els = (root || document).querySelectorAll(".page.active :is(.tdy-stat b, .pfs-num, .pf-avg b, .pf-score, .pf-mini b, .stat-value, .stat-num, [data-countup])");
         els.forEach((el, i) => {
           const tn = [...el.childNodes].find(n => n.nodeType === 3 && /^\s*[+−-]?\d{1,5}\s*$/.test(n.nodeValue));
-          if (!tn) return;
+          if (!tn || el.__lpCu) return;
           const raw = tn.nodeValue.trim(); const neg = /^[−-]/.test(raw); const plus = raw[0] === "+";
           const to = parseInt(raw.replace(/[^0-9]/g, ""), 10); if (!Number.isFinite(to) || to === 0) return;
           const key = (currentPage || "") + "|" + el.className + "|" + i;
           if (_lpCountSeen.get(key) === raw) return;
           _lpCountSeen.set(key, raw);
-          const t0 = performance.now(), dur = Math.min(900, 380 + to * 6);
+          const t0 = performance.now(), dur = Math.min(900, 380 + to * 6); el.__lpCu = 1;
           const step = now => {
-            const p = Math.min(1, (now - t0) / dur); const e = 1 - Math.pow(1 - p, 3);
-            tn.nodeValue = (neg ? "−" : plus ? "+" : "") + Math.round(to * e);
-            if (p < 1) requestAnimationFrame(step);
+            const p = Math.max(0, Math.min(1, (now - t0) / dur)); const e = 1 - Math.pow(1 - p, 3);
+            tn.nodeValue = p >= 1 ? raw : (neg ? "−" : plus ? "+" : "") + Math.round(to * e);
+            if (p < 1) requestAnimationFrame(step); else el.__lpCu = 0;
           };
           requestAnimationFrame(step);
         });
@@ -21206,6 +21226,93 @@ service cloud.firestore {
         fr.readAsDataURL(file);
       });
     }
+    /** Fotoğraf kırpma: sürükle, iki parmak / kaydırıcı ile yakınlaştır; 192px JPEG döndürür (iptalde null). */
+    function lpCropImage(file, size) {
+      size = size || 192;
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onerror = () => reject(new Error("Dosya okunamadı"));
+        fr.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error("Görsel açılamadı"));
+          img.onload = () => {
+            document.getElementById("lp-crop")?.remove();
+            const wrap = document.createElement("div"); wrap.id = "lp-crop";
+            wrap.innerHTML = `<div class="lpc-box" role="dialog" aria-label="Fotoğrafı kırp">
+              <div class="lpc-t">Fotoğrafı ayarla</div>
+              <div class="lpc-vp"><img alt=""/><div class="lpc-mask"></div></div>
+              <div class="lpc-row"><span style="font-size:13px">−</span><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Yakınlaştır"/><span style="font-size:13px">+</span></div>
+              <div class="lpc-prev"><canvas width="96" height="96"></canvas><canvas class="sq" width="96" height="96"></canvas><span>Sürükle · yakınlaştır</span></div>
+              <div class="lpc-acts"><button type="button" class="btn btn-secondary btn-sm" data-a="no">İptal</button><button type="button" class="btn btn-primary btn-sm" data-a="ok">Kullan</button></div>
+            </div>`;
+            document.body.appendChild(wrap);
+            const vp = wrap.querySelector(".lpc-vp"), im = wrap.querySelector("img"), rng = wrap.querySelector("input[type=range]");
+            const pvs = wrap.querySelectorAll(".lpc-prev canvas");
+            im.src = img.src;
+            const V = vp.clientWidth || 260;
+            const iw = img.naturalWidth, ih = img.naturalHeight;
+            const base = V / Math.min(iw, ih);
+            let z = 1, x = (V - iw * base) / 2, y = (V - ih * base) / 2;
+            const clamp = () => {
+              const s = base * z;
+              x = Math.min(0, Math.max(V - iw * s, x));
+              y = Math.min(0, Math.max(V - ih * s, y));
+            };
+            const srcRect = () => { const s = base * z; return { sx: -x / s, sy: -y / s, sw: V / s }; };
+            let prevT = 0;
+            const draw = () => {
+              clamp();
+              im.style.transform = "translate(" + x + "px," + y + "px) scale(" + (base * z) + ")";
+              cancelAnimationFrame(prevT);
+              prevT = requestAnimationFrame(() => {
+                const r = srcRect();
+                pvs.forEach(c => { const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.clearRect(0, 0, 96, 96); g.drawImage(img, r.sx, r.sy, r.sw, r.sw, 0, 0, 96, 96); });
+              });
+            };
+            const zoomAt = (nz, cx, cy) => {
+              nz = Math.min(4, Math.max(1, nz));
+              const s0 = base * z, s1 = base * nz;
+              x = cx - (cx - x) * (s1 / s0); y = cy - (cy - y) * (s1 / s0);
+              z = nz; rng.value = String(z); draw();
+            };
+            const pts = new Map(); let pinch0 = null;
+            vp.addEventListener("pointerdown", e => { vp.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch0 = { d: Math.hypot(a.x - b.x, a.y - b.y), z }; } });
+            vp.addEventListener("pointermove", e => {
+              const p = pts.get(e.pointerId); if (!p) return;
+              const nx = e.clientX, ny = e.clientY;
+              if (pts.size === 1) { x += nx - p.x; y += ny - p.y; pts.set(e.pointerId, { x: nx, y: ny }); draw(); return; }
+              pts.set(e.pointerId, { x: nx, y: ny });
+              if (pts.size === 2 && pinch0) {
+                const [a, b] = [...pts.values()]; const rc = vp.getBoundingClientRect();
+                zoomAt(pinch0.z * Math.hypot(a.x - b.x, a.y - b.y) / (pinch0.d || 1), (a.x + b.x) / 2 - rc.left, (a.y + b.y) / 2 - rc.top);
+              }
+            });
+            const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = null; };
+            vp.addEventListener("pointerup", up); vp.addEventListener("pointercancel", up);
+            vp.addEventListener("wheel", e => { e.preventDefault(); const rc = vp.getBoundingClientRect(); zoomAt(z * (e.deltaY < 0 ? 1.08 : 0.926), e.clientX - rc.left, e.clientY - rc.top); }, { passive: false });
+            rng.addEventListener("input", () => zoomAt(parseFloat(rng.value) || 1, V / 2, V / 2));
+            const done = ok => {
+              let out = null;
+              if (ok) {
+                const r = srcRect();
+                const cv = document.createElement("canvas"); cv.width = size; cv.height = size;
+                const g = cv.getContext("2d"); g.imageSmoothingQuality = "high";
+                g.drawImage(img, r.sx, r.sy, r.sw, r.sw, 0, 0, size, size);
+                let q = 0.85; out = cv.toDataURL("image/jpeg", q);
+                while (out.length > 40000 && q > 0.4) { q -= 0.08; out = cv.toDataURL("image/jpeg", q); }
+              }
+              wrap.remove(); resolve(out);
+            };
+            wrap.querySelector('[data-a="ok"]').onclick = () => done(true);
+            wrap.querySelector('[data-a="no"]').onclick = () => done(false);
+            wrap.addEventListener("click", e => { if (e.target === wrap) done(false); });
+            draw();
+          };
+          img.src = fr.result;
+        };
+        fr.readAsDataURL(file);
+      });
+    }
     let _myProfileDraftPhoto = null;
     function renderMyProfileCard() {
       const root = document.getElementById("my-profile-root"); if (!root || !currentUser) return;
@@ -21224,7 +21331,7 @@ service cloud.firestore {
     async function onMyProfilePhoto(inp) {
       const f = inp && inp.files && inp.files[0]; if (!f) return;
       if (!/^image\//.test(f.type || "")) { showToast("Lütfen bir görsel seçin", "warn"); return; }
-      try { _myProfileDraftPhoto = await lpResizeImage(f, 192); renderMyProfileCard(); showToast("Fotoğraf hazır, «Kaydet»e basın"); }
+      try { const d = await lpCropImage(f, 192); try { inp.value = ""; } catch (e) {} if (!d) return; _myProfileDraftPhoto = d; renderMyProfileCard(); showToast("Fotoğraf hazır, «Kaydet»e basın"); }
       catch (e) { showToast(e.message || "Fotoğraf işlenemedi", "err"); }
     }
     async function saveMyProfile() {
@@ -21286,7 +21393,7 @@ service cloud.firestore {
     async function onEmpPhotoPick(inp, uid) {
       const f = inp && inp.files && inp.files[0]; if (!f) return;
       if (!/^image\//.test(f.type || "")) { showToast("Lütfen bir görsel seçin", "warn"); return; }
-      try { const d = await lpResizeImage(f, 192); await setEmpPhoto(uid, d); }
+      try { const d = await lpCropImage(f, 192); try { inp.value = ""; } catch (e) {} if (!d) return; await setEmpPhoto(uid, d); }
       catch (e) { showToast(e.message || "Fotoğraf işlenemedi", "err"); }
     }
     async function setEmpPhoto(uid, dataUrl) {
@@ -27517,6 +27624,7 @@ service cloud.firestore {
 
       document.getElementById("month-days").innerHTML = allDays.map(({ key, wd }) => renderDayRow(key, wd, records[key], worker, true)).join("");
       try { applyMonthRowOpts(); } catch (e) {}
+      try { lpFitStats(document.getElementById("month-stats")); } catch (e) {}
       try { setTimeout(() => lpCountUp(document.getElementById("month-stats")), 30); } catch (e) {}
     }
 
@@ -52928,6 +53036,7 @@ html[data-font] .btn, html[data-font] .section-hd, html[data-font] .card-title {
 .font-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 560px) { .font-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .font-opt { background: #121212; border: 2px solid rgba(140,140,140,.22); border-radius: 14px; padding: 14px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; color: var(--text2); }
+.font-opt .font-sample[style*="LpArcade"] { font-size: 11px; }
 .font-opt .font-sample { font-size: 18px; color: var(--text); white-space: nowrap; }
 .font-opt b { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text3); font-family: system-ui, sans-serif; }
 .font-opt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
@@ -53107,6 +53216,44 @@ html[data-font="pixel"] *, html[data-font="retro"] * { transform-style: flat; }
 html:is([data-font="pixel"], [data-font="retro"]) :is(.day-row-pill, .day-status-pill, .req-type-badge, .myh-chip, .stat-label, .day-num-d, .badge, .pill, small, .mlc-t small, .tdy-sub, .pf-mini small) {
   font-family: 'Barlow', system-ui, sans-serif !important; font-size-adjust: none !important; -webkit-font-smoothing: antialiased; letter-spacing: .01em; }
 html:is([data-font="pixel"], [data-font="retro"]) :is(.day-row-pill, .day-status-pill, .req-type-badge, .myh-chip) { font-size: 11px !important; font-weight: 700 !important; }
+/* ═══ 1.1.40: Piksel = 8-bit atari başlık stili ═══ */
+@font-face { font-family: 'LpArcade'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(fonts/PressStart2P-400-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C4, U+2C60-2C7F, U+A720-A7FF; size-adjust: 74%; }
+@font-face { font-family: 'LpArcade'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(fonts/PressStart2P-400-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; size-adjust: 74%; }
+html[data-font="pixel"] { --font-display: 'LpNum', 'Pixelify Sans', monospace; --lp-px-sh1: color-mix(in srgb, currentColor 42%, #000); --lp-px-sh2: color-mix(in srgb, currentColor 22%, #000); }
+html[data-theme="light"][data-font="pixel"] { --lp-px-sh1: color-mix(in srgb, currentColor 45%, #fff0); --lp-px-sh2: color-mix(in srgb, currentColor 25%, #fff0); }
+html[data-font="pixel"] body { font-weight: 500; letter-spacing: .01em; }
+html[data-font="pixel"] :is(b, strong, .btn, th, label) { font-weight: 700; }
+html[data-font="pixel"] .btn { font-weight: 700 !important; letter-spacing: .03em; }
+/* başlıklar ve büyük sayılar: kalın köşeli arcade harfler + sağ alta blok gölge */
+html[data-font="pixel"] :is(.main-header-title, .card-title, .section-hd, .stat-value, #month-title, .modal-title, .tdy-title, .pf-title, .ann-h1, .pfs-num, .pfs-pts, .pf-score, .mp-top-t > b, .anim-opt > b, .aus-title, .stat-value-wrap, .tdy-stat b) {
+  font-family: 'LpArcade', 'Pixelify Sans', monospace !important; font-weight: 400 !important; letter-spacing: 0 !important;
+  -webkit-font-smoothing: none; text-rendering: optimizeSpeed; line-height: 1.35; }
+html[data-font="pixel"] body :is(.main-header-title, .card-title, .section-hd, .stat-value, #month-title, .modal-title, .tdy-title, .pf-title, .ann-h1, .pfs-num, .pfs-pts, .pf-score, .mp-top-t > b, .anim-opt > b, .aus-title, .stat-value-wrap, .tdy-stat b) { text-shadow: 1px 1px 0 var(--lp-px-sh1), 2px 2px 0 var(--lp-px-sh2) !important; }
+html[data-font="pixel"] body :is(.main-header-title, #month-title, .ann-h1, .aus-title) { text-shadow: 1px 1px 0 var(--lp-px-sh1), 2px 2px 0 var(--lp-px-sh1), 3px 3px 0 var(--lp-px-sh2) !important; }
+html[data-font="pixel"] .stat-value-wrap { font-size: 20px !important; }
+html[data-font="pixel"] .stat-value { white-space: nowrap; overflow: hidden; text-overflow: clip; font-size: 22px !important; line-height: 1.5 !important; }
+@media (max-width: 600px) { html[data-font="pixel"] .stat-value { font-size: 18px !important; } html[data-font="pixel"] .main-header-title { font-size: 16px !important; } }
+html[data-font="pixel"] .main-header-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-font="pixel"] .modal-title, html[data-font="pixel"] .card-title { overflow-wrap: anywhere; }
+/* marka bloğu her zaman standart (önceki kural korunur) */
+html[data-font] .nav-logo :is(*) { text-shadow: none !important; }
+/* ═══ 1.1.40: fotoğraflar çerçevede ortalı ═══ */
+.lp-ph, .mp-av { background-size: cover !important; background-position: center center !important; background-repeat: no-repeat !important; }
+img:is(.lp-ph, [class*="avatar"], [class*="-av"]) { object-fit: cover; object-position: center; }
+/* kırpma */
+#lp-crop { position: fixed; inset: 0; z-index: 100000; background: rgba(0,0,0,.82); display: flex; align-items: center; justify-content: center; padding: 16px; }
+#lp-crop .lpc-box { background: var(--bg2, #161616); border: 1px solid rgba(140,140,140,.25); border-radius: 18px; padding: 16px; width: min(360px, 100%); display: flex; flex-direction: column; gap: 12px; align-items: center; }
+#lp-crop .lpc-t { font-weight: 800; font-size: 15px; color: var(--text); align-self: flex-start; }
+#lp-crop .lpc-vp { position: relative; width: 260px; height: 260px; max-width: 100%; overflow: hidden; border-radius: 14px; background: #000; touch-action: none; cursor: grab; user-select: none; }
+#lp-crop .lpc-vp:active { cursor: grabbing; }
+#lp-crop .lpc-vp img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; pointer-events: none; -webkit-user-drag: none; }
+#lp-crop .lpc-mask { position: absolute; inset: 0; pointer-events: none; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.55); outline: 2px solid rgba(255,255,255,.85); outline-offset: -2px; }
+#lp-crop .lpc-row { display: flex; align-items: center; gap: 10px; width: 100%; }
+#lp-crop .lpc-row input[type=range] { flex: 1; }
+#lp-crop .lpc-prev { display: flex; gap: 10px; align-items: center; font-size: 11px; color: var(--text3); }
+#lp-crop .lpc-prev canvas { width: 48px; height: 48px; border-radius: 50%; }
+#lp-crop .lpc-prev canvas.sq { border-radius: 8px; }
+#lp-crop .lpc-acts { display: flex; gap: 8px; width: 100%; justify-content: flex-end; }
 /* ═══ 1.1.39: ay görünümü satır stilleri ═══ */
 .mrs-lbl { font-size: 11.5px; color: var(--text3); letter-spacing: .06em; text-transform: uppercase; margin: 12px 0 8px; }
 .mrs-opts { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }

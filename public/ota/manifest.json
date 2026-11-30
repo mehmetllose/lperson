@@ -1,8 +1,8 @@
 {
- "version": "1.1.39",
+ "version": "1.1.40",
  "minNativeCode": 134,
  "base": "https://lperson.web.app/",
- "builtAt": "2026-11-30T22:53:10.396Z",
+ "builtAt": "2026-11-30T23:21:21.726Z",
  "files": [
   {
    "p": "apple-touch-icon.png",
@@ -38,6 +38,11 @@
    "size": 39128
   },
   {
+   "p": "fonts/OFL-PressStart2P.txt",
+   "md5": "a33c6db8e56c25f2c13276a8e006645d",
+   "size": 4413
+  },
+  {
    "p": "fonts/PixelifySans-400-latin-ext.woff2",
    "md5": "e4b9e89e99a7ce1467d6679530f39723",
    "size": 8208
@@ -46,6 +51,16 @@
    "p": "fonts/PixelifySans-400-latin.woff2",
    "md5": "3eebebe78288aef1640d2fa80c768000",
    "size": 12016
+  },
+  {
+   "p": "fonts/PressStart2P-400-latin-ext.woff2",
+   "md5": "d1de284c0403fe7dce4f6211626c3d65",
+   "size": 9856
+  },
+  {
+   "p": "fonts/PressStart2P-400-latin.woff2",
+   "md5": "5c7e04d0202b58d3df25dd6ed69ce9b2",
+   "size": 12512
   },
   {
    "p": "fonts/VT323-400-latin-ext.woff2",
@@ -59,8 +74,8 @@
   },
   {
    "p": "index.html",
-   "md5": "3427d08290ef4a39f64a97a8afc6a39a",
-   "size": 2588124
+   "md5": "8005860803ad6a41e9e50dc6bd05908d",
+   "size": 2600523
   },
   {
    "p": "intro/dash.png",
