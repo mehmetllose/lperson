@@ -1,8 +1,8 @@
 # lperson web (OTA) yayını: APK gerekmeden telefonlara yeni arayüz.
 # Kullanım: powershell -ExecutionPolicy Bypass -File scripts\release-web.ps1 -NotesFile scripts\release-notes-XXXX.md
 # Yalnızca public/ (index.html vb.) değişikliklerinde kullanın. Java/Android, eklenti veya izin değişikliği varsa release.ps1 (APK) gerekir.
-# Akış: web sürümünü artır (1.1.32 -> 1.1.32.1) -> ota manifest -> version.json (webVersion) -> GitHub ön sürüm (notlar) -> hosting deploy.
-param([string]$NotesFile = "", [switch]$NoDeploy)
+# Akış: web sürümünü artır (1.1.34 -> 1.1.35; -Version 1.2.0 ile elle) -> ota manifest -> version.json (webVersion) -> GitHub ön sürüm (notlar) -> hosting deploy.
+param([string]$NotesFile = "", [switch]$NoDeploy, [string]$Version = "")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -11,8 +11,13 @@ $idx = Join-Path $root "public\index.html"
 $h = [IO.File]::ReadAllText($idx)
 $cur = [regex]::Match($h, 'const APP_VERSION_FALLBACK = "([^"]+)"').Groups[1].Value
 $gradleName = [regex]::Match([IO.File]::ReadAllText((Join-Path $root "android\app\build.gradle")), 'versionName\s+"([^"]+)"').Groups[1].Value
-$p = @($cur.Split('.'))
-if ($cur.StartsWith($gradleName + ".") -and $p.Count -ge 4) { $new = "$gradleName." + ([int]$p[3] + 1) } else { $new = "$gradleName.1" }
+# Surum: -Version verilirse o; yoksa (web, APK) surumlerinin buyugunun son hanesi +1 (1.1.34 -> 1.1.35).
+# Eski yontem (APK surumu + .N, orn. 1.1.32.1) yayindaki web surumunden DUSUK cikabiliyordu; telefonlar guncellemeyi gormuyordu.
+function VerKey([string]$v) { $a = @($v.Split('.') | ForEach-Object { [int]($_ -replace '[^0-9]', '0') }); while ($a.Count -lt 4) { $a += 0 }; return $a }
+function VerCmp([string]$a, [string]$b) { $x = VerKey $a; $y = VerKey $b; for ($i = 0; $i -lt 4; $i++) { if ($x[$i] -ne $y[$i]) { return [Math]::Sign($x[$i] - $y[$i]) } }; return 0 }
+$baseV = $cur; if ((VerCmp $gradleName $cur) -gt 0) { $baseV = $gradleName }
+if ($Version) { $new = $Version.TrimStart('v') } else { $k = VerKey $baseV; $new = "$($k[0]).$($k[1]).$($k[2] + 1)" }
+if ((VerCmp $new $cur) -le 0 -or (VerCmp $new $gradleName) -le 0) { throw "Yeni surum ($new) mevcut web ($cur) ve APK ($gradleName) surumlerinden buyuk olmali" }
 $h = [regex]::Replace($h, 'const APP_VERSION_FALLBACK = "[^"]+"', "const APP_VERSION_FALLBACK = `"$new`"")
 [IO.File]::WriteAllText($idx, $h, (New-Object Text.UTF8Encoding($false)))
 Write-Host "Web surumu: $cur -> $new"

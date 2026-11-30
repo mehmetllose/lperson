@@ -10306,7 +10306,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.33"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.34"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -12658,7 +12658,9 @@
     }
     function showAppUpdateBar(latest, installed, notes, url, opts) {
       const ptr = !!(opts && opts.ptr);
-      _appUpdatePending = { latest, url, installed, notes };
+      // Web (OTA) bekleyen güncellemeyi koru: kind/manifest silinirse «Güncelle» hiçbir şey yapmıyordu.
+      const keepWeb = _appUpdatePending && _appUpdatePending.kind === "web" && String(_appUpdatePending.latest) === String(latest) ? _appUpdatePending : null;
+      _appUpdatePending = keepWeb || { latest, url, installed, notes };
       if (forceStaffAppUpdateEnabled() && currentUser?.role === "calisan") {
         try { syncStaffForceUpdateUi(); } catch (e) {}
         return;
@@ -20764,7 +20766,7 @@ service cloud.firestore {
     }
     function stnRowsHtml(uid) {
       const c = _stnCache[uid];
-      if (!c) return `<div class="stn-empty">Yükleniyor…</div>`;
+      if (!c) return `<div class="lp-skel-row"><i class="lp-skel" style="width:30%"></i><i class="lp-skel" style="width:85%"></i></div><div class="lp-skel-row"><i class="lp-skel" style="width:25%"></i><i class="lp-skel" style="width:70%"></i></div>`;
       if (!c.list.length) return `<div class="stn-empty">Henüz not yok. Bu notları yalnızca siz görürsünüz.</div>`;
       return c.list.map(n => `<div class="stn-row"><div class="stn-main"><div class="stn-date">${escHtml(fmtDateTR(n.date) || n.date || "")}${n.updatedAt ? " · düzenlendi" : ""}</div><div class="stn-text">${escHtml(n.text || "")}</div></div><div class="stn-acts"><button type="button" class="stn-btn" onclick="openStaffNoteModal('${uid}','${n.id}')">Düzenle</button><button type="button" class="stn-btn stn-del" onclick="deleteStaffNote('${uid}','${n.id}')">Sil</button></div></div>`).join("");
     }
@@ -20937,8 +20939,49 @@ service cloud.firestore {
       try { const ft = document.querySelector("#modal-container .modal-footer"); if (ft) { ft.querySelector(".btn-secondary")?.remove(); const b = ft.querySelector(".btn-primary"); if (b) b.textContent = "Tamam"; } } catch (e) {}
     }
     setInterval(() => { try { syncAnnDot(); if (currentPage === "announcements" && currentUser?.role === "patron" && !document.querySelector("#modal-container .modal-overlay")) renderAnnouncementsPage(); } catch (e) {} }, 30000);
+    /* Masaüstü: sol menü başlığı ile ana başlığın alt çizgisi aynı hizada */
+    function syncSidebarHeadHeight() {
+      try {
+        const nl = document.querySelector("#nav-sidebar .nav-logo");
+        const mh = document.querySelector(".main-content > .main-header");
+        if (!nl || !mh) return;
+        nl.style.minHeight = ""; mh.style.minHeight = "";
+        if (window.innerWidth < 900 || !mh.offsetHeight || !nl.offsetHeight) return;
+        const sr = document.getElementById("nav-sidebar").getBoundingClientRect(), mr = mh.getBoundingClientRect();
+        if (Math.abs(sr.top - mr.top) > 2) return;
+        const h = Math.max(nl.offsetHeight, mh.offsetHeight);
+        nl.style.boxSizing = mh.style.boxSizing = "border-box";
+        nl.style.minHeight = h + "px"; mh.style.minHeight = h + "px";
+      } catch (e) {}
+    }
+    window.addEventListener("resize", () => { clearTimeout(window._lpShT); window._lpShT = setTimeout(syncSidebarHeadHeight, 120); });
+    /* Sayı sayma animasyonu (yalnız AÇIK) */
+    const _lpCountSeen = new Map();
+    function lpCountUp(root) {
+      try {
+        if (document.documentElement.getAttribute("data-anim") !== "on") return;
+        const els = (root || document).querySelectorAll(".page.active :is(.tdy-stat b, .pfs-num, .pf-avg b, .pf-score, .pf-mini b, .stat-value, .stat-num, [data-countup])");
+        els.forEach((el, i) => {
+          const tn = [...el.childNodes].find(n => n.nodeType === 3 && /^\s*[+−-]?\d{1,5}\s*$/.test(n.nodeValue));
+          if (!tn) return;
+          const raw = tn.nodeValue.trim(); const neg = /^[−-]/.test(raw); const plus = raw[0] === "+";
+          const to = parseInt(raw.replace(/[^0-9]/g, ""), 10); if (!Number.isFinite(to) || to === 0) return;
+          const key = (currentPage || "") + "|" + el.className + "|" + i;
+          if (_lpCountSeen.get(key) === raw) return;
+          _lpCountSeen.set(key, raw);
+          const t0 = performance.now(), dur = Math.min(900, 380 + to * 6);
+          const step = now => {
+            const p = Math.min(1, (now - t0) / dur); const e = 1 - Math.pow(1 - p, 3);
+            tn.nodeValue = (neg ? "−" : plus ? "+" : "") + Math.round(to * e);
+            if (p < 1) requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        });
+      } catch (e) {}
+    }
     function launchApp() {
       setTimeout(() => { try { syncAnnDot(); } catch (e) {} }, 4000);
+      setTimeout(syncSidebarHeadHeight, 600);
       try { applyAnimLevel(); } catch (e) {}
       setTimeout(() => { try { syncOfflineScanPill(); void lpFlushOfflineScans(); } catch (e) {} }, 3000);
       try { if (!window.__inlineWidgetHost) lpPrefsRestoreFromUser(); } catch (e) {}
@@ -21600,6 +21643,7 @@ service cloud.firestore {
       syncMobilePageActions();
       updateNavBackButton();
       applyButtonTitleCase();
+      setTimeout(() => { try { syncSidebarHeadHeight(); lpCountUp(); } catch (e) {} }, 40);
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -28977,11 +29021,23 @@ service cloud.firestore {
       return `<div class="pf-grade-row"><input type="number" class="pf-g-min" min="0" max="150" value="${g.min}" aria-label="Alt puan"/><input type="text" class="pf-g-name" maxlength="24" value="${escHtml(g.name)}" placeholder="Derece adı" aria-label="Derece adı"/><button type="button" class="pf-del" title="Sil" onclick="this.parentElement.remove()">×</button></div>`;
     }
     function perfCritRowHtml(c) {
-      return `<div class="pf-crit-row" data-id="${escHtml(c.id)}">
-        <div class="pf-crit-row-top"><input type="text" class="pf-c-name" maxlength="40" value="${escHtml(c.label)}" placeholder="Kriter adı"/>
-        <button type="button" class="pf-mv" title="Yukarı" onclick="perfCritMove(this,-1)">↑</button><button type="button" class="pf-mv" title="Aşağı" onclick="perfCritMove(this,1)">↓</button><button type="button" class="pf-del" title="Sil" onclick="perfCritDel(this)">×</button></div>
-        <textarea class="pf-c-desc" rows="2" maxlength="300" placeholder="Açıklama: ne zaman artı, ne zaman eksi verilir">${escHtml(c.desc || "")}</textarea>
+      const nm = escHtml(c.label || ""), ds = escHtml(c.desc || "");
+      return `<div class="pf-crit-row pfc${c.label ? "" : " open"}" data-id="${escHtml(c.id)}">
+        <div class="pfc-sum" onclick="perfCritToggle(this)"><div class="pfc-t"><b class="pfc-name">${nm || "Yeni kriter"}</b><small class="pfc-desc">${ds || "Açıklama yok"}</small></div><span class="pfc-chev">›</span></div>
+        <div class="pfc-edit">
+          <input type="text" class="pf-c-name" maxlength="40" value="${nm}" placeholder="Kriter adı" oninput="perfCritSync(this)"/>
+          <textarea class="pf-c-desc" rows="2" maxlength="300" placeholder="Ne zaman artı, ne zaman eksi verilir?" oninput="perfCritSync(this)">${ds}</textarea>
+          <div class="pfc-acts"><button type="button" class="pf-mv" title="Yukarı" onclick="perfCritMove(this,-1)">↑</button><button type="button" class="pf-mv" title="Aşağı" onclick="perfCritMove(this,1)">↓</button><button type="button" class="pfc-delbtn" onclick="perfCritDel(this)">Sil</button><span style="flex:1"></span><button type="button" class="pfc-ok" onclick="perfCritToggle(this)">Tamam</button></div>
+        </div>
       </div>`;
+    }
+    function perfCritToggle(el) { const r = el.closest(".pfc"); if (r) r.classList.toggle("open"); }
+    function perfCritSync(el) {
+      const r = el.closest(".pfc"); if (!r) return;
+      const n = r.querySelector(".pf-c-name")?.value.trim() || "Yeni kriter";
+      const d = r.querySelector(".pf-c-desc")?.value.trim() || "Açıklama yok";
+      const a = r.querySelector(".pfc-name"), b = r.querySelector(".pfc-desc");
+      if (a) a.textContent = n; if (b) b.textContent = d;
     }
     function perfCritMove(btn, dir) {
       const row = btn.closest(".pf-crit-row");
@@ -29750,42 +29806,24 @@ service cloud.firestore {
       </div>`;
     }
     function perfStaffHtml(s, year, month) {
-      const color = perfScoreColor(s.score);
       const nowD = new Date();
       const isCur = nowD.getFullYear() === year && nowD.getMonth() === month;
-      const hero = `<div class="card pf-hero">
-          <div class="pf-hero-top">
-            <div style="min-width:0;">
-              <div class="pf-kicker">${escHtml(MONTH_NAMES[month] + " " + year)}</div>
-              <div class="pf-title">Aylık puanın</div>
-              <div class="pf-sub">${s.score == null ? "Bu ay henüz kayıt yok" : escHtml(perfVerdict(s.score))} · her ay sıfırlanır</div>
-              <button type="button" class="btn btn-secondary btn-sm pf-rep-btn" onclick="openPerfMonthReport(${year},${month})">📊 Ay raporu</button>
-            </div>
-            <div class="pf-ring" style="--c:${color}"><b>${s.score == null ? "—" : s.score}</b><span>puan</span></div>
-          </div>
-          <div class="pf-meter lg"><i style="width:${Math.max(0, Math.min(100, s.score || 0))}%;background:${color};color:${color}"></i></div>
-          <div class="pf-mini">
-            ${perfMini("Otomatik", s.autoScore == null ? "—" : s.autoScore)}
-            ${perfMini("Artı", "+" + (s.manualPlus || 0), "var(--green)")}
-            ${perfMini("Eksi", (s.manualMinus ? "−" : "") + (s.manualMinus || 0), s.manualMinus ? "var(--red)" : "")}
-          </div>
+      const hero = `<div class="card pf-hero pfs-card">
+          ${perfScoreHeadHtml(s, MONTH_NAMES[month] + " " + year + " puanın")}
+          <button type="button" class="pfs-link" onclick="openPerfMonthReport(${year},${month})">📊 Ay raporunu aç</button>
         </div>`;
       let today = "";
       if (isCur) {
         const t = perfTodayImpact(s.w, s, year, month);
         const n = Math.round(Number(t.delta) || 0);
         const reasons = (t.reasons || []).filter(r => r.pts || !t.pending);
-        today = `<div class="pf-section">Bugün</div><div class="card">
-          <div class="pf-today">
-            <div class="pf-today-delta" style="color:${perfTodayDeltaColor(n)}">${t.leave ? "İzin" : perfPtsTxt(n)}</div>
-            <div class="pf-sub" style="margin:0;">${t.leave ? "Bugün izinli gün, puana yazılmaz." : (t.pending ? "Bugün henüz puanı etkileyen bir hareket yok." : "Bugünkü artı / eksi toplamın.")}</div>
-          </div>
-          ${!t.leave && reasons.length ? `<div style="margin-top:10px;">${perfTodayReasonHtml(reasons)}</div>` : ""}
-        </div>`;
+        today = `<div class="pf-section">Bugün</div>
+          <div class="pfs-today"><b style="color:${perfTodayDeltaColor(n)}">${t.leave ? "İzin" : perfPtsTxt(n)}</b><span>${t.leave ? "Bugün izinli; puana yazılmaz." : (t.pending ? "Bugün henüz puanı etkileyen bir şey yok." : "Bugün puanına eklenen / düşen toplam.")}</span></div>
+          ${!t.leave && reasons.length ? `<div class="pfs-break">${perfTodayReasonHtml(reasons)}</div>` : ""}`;
       }
       const myHelp = perfHelpVisits(s.w.id, year, month);
-      const helpSec = myHelp.length ? (() => { const sm = perfHelpSummary(myHelp); return `<div class="pf-section">Yardım kayıtları · ${sm.visits} · ${escHtml(perfFmtMin(sm.mins))} · +${sm.pts}</div>` + perfHelpRowsHtml(myHelp); })() : "";
-      return hero + today + `<div class="pf-section">Günlük artı / eksi</div>` + perfTimelineHtml(s, false) + helpSec + perfInfoPanelHtml();
+      const helpSec = myHelp.length ? (() => { const sm = perfHelpSummary(myHelp); return `<div class="pf-section">Yardıma gelme · ${sm.visits} kez · ${escHtml(perfFmtMin(sm.mins))} · +${sm.pts}</div>` + perfHelpRowsHtml(myHelp); })() : "";
+      return hero + today + `<div class="pf-section">Puan nasıl oluştu?</div>` + perfBreakdownHtml(s) + `<div class="pf-section">Gün gün artı / eksi</div>` + perfTimelineHtml(s, false) + helpSec + perfInfoPanelHtml();
     }
     function togglePerfRules() {
       perfRulesOpen = !perfRulesOpen;
@@ -29854,36 +29892,79 @@ service cloud.firestore {
     function perfCameLine(s) {
       return s.scheduled ? Math.max(0, s.scheduled - s.missed.length) + "/" + s.scheduled + " gün" : "plan yok";
     }
-    function perfDetailView(s, year, month, edit) {
+    const PERF_CUT_EXPLAIN = {
+      miss: "Planlı olup hiç gelinmeyen günler",
+      late: "Tolerans süresini aşan geç gelişler",
+      early: "Vardiya bitmeden yapılan çıkışlar",
+      short: "Planlanandan az çalışılan günler",
+      open: "Çıkış okutulmadan kalan vardiyalar",
+      task: "Zamanında yapılmayan görevler",
+      req: "Ücretsiz sayıyı aşan talepler",
+      ot: "Fazla mesai saatleri",
+      adjPlus: "Elle verilen artılar (yardım dahil)",
+      adjMinus: "Elle yazılan eksiler",
+    };
+    function perfNextGradeText(score) {
+      if (score == null) return "";
+      const g = getPerfGrades();
+      const up = g.filter(x => x.min > score).sort((a, b) => a.min - b.min)[0];
+      return up ? `«${up.name}» derecesine ${up.min - score} puan kaldı` : "En yüksek derecede";
+    }
+    function perfFactsLine(s) {
+      const parts = [];
+      if (s.scheduled) parts.push("Geldi " + perfCameLine(s));
+      if (s.late && s.late.length) parts.push("Geç " + s.late.length);
+      if (s.early && s.early.length) parts.push("Erken çıkış " + s.early.length);
+      if (s.missed && s.missed.length) parts.push("Gelmedi " + s.missed.length);
+      return parts.join(" · ");
+    }
+    function perfScoreHeadHtml(s, title) {
       const color = perfScoreColor(s.score);
+      const pct = Math.max(0, Math.min(100, s.score || 0));
+      return `<div class="pfs-head">
+          <div class="pfs-num" style="color:${color}">${s.score == null ? "—" : s.score}<small>/100</small></div>
+          <div class="pfs-txt">
+            <div class="pfs-title">${escHtml(title)}</div>
+            <div class="pfs-grade" style="color:${color}">${escHtml(perfVerdict(s.score))}</div>
+            <div class="pfs-next">${escHtml(s.score == null ? "Bu ay henüz kayıt yok" : perfNextGradeText(s.score))}</div>
+          </div>
+        </div>
+        <div class="pf-meter lg"><i style="width:${pct}%;background:${color};color:${color}"></i></div>
+        ${perfFactsLine(s) ? `<div class="pfs-facts">${escHtml(perfFactsLine(s))}</div>` : ""}`;
+    }
+    function perfBreakdownHtml(s) {
+      if (s.score == null) return `<div class="pf-empty">Bu ay henüz puan hesaplanacak kayıt yok.</div>`;
+      const cuts = (s.cuts || []).filter(c => Math.round(Number(c.points) || 0) !== 0);
+      const minus = cuts.filter(c => c.points < 0).sort((a, b) => a.points - b.points);
+      const plus = cuts.filter(c => c.points > 0).sort((a, b) => b.points - a.points);
+      const row = (lab, sub, pts, cls) => `<div class="pfs-row ${cls || ""}"><div class="pfs-row-t"><b>${escHtml(lab)}</b>${sub ? `<small>${escHtml(sub)}</small>` : ""}</div><span class="pfs-pts" style="color:${pts == null ? "var(--text)" : (pts > 0 ? "var(--green)" : (pts < 0 ? "var(--red)" : "var(--text3)"))}">${pts == null ? "" : perfPtsTxt(pts)}</span></div>`;
+      let h = row("Başlangıç", "Her ay 100 puanla başlanır", null, "base").replace('<span class="pfs-pts" style="color:var(--text)"></span>', '<span class="pfs-pts">100</span>');
+      if (!cuts.length) h += row("Değişiklik yok", "Bu ay puanı etkileyen bir durum olmadı", 0);
+      minus.concat(plus).forEach(c => { h += row(c.label, [PERF_CUT_EXPLAIN[c.id], c.detail].filter(Boolean).join(" · "), Math.round(c.points)); });
+      h += `<div class="pfs-row total"><div class="pfs-row-t"><b>Ay puanı</b><small>0 ile 150 arasında tutulur</small></div><span class="pfs-pts" style="color:${perfScoreColor(s.score)}">${s.score}</span></div>`;
+      return `<div class="pfs-break">${h}</div>`;
+    }
+    function perfDetailView(s, year, month, edit) {
       const wc = s.w.color || "#5b9cf6";
       const moreOpen = !!(window._pfMoreOpen || perfExcuseDraft);
+      const hl = perfHelpVisits(s.w.id, year, month);
+      const sm = perfHelpSummary(hl);
       return `<div class="pf-detail">
         <button type="button" class="pf-back" onclick="perfOpenPerson('')">‹ Tüm personel</button>
-        <div class="card pf-hero">
-          <div class="pf-dtop">
-            <span class="pf-av lg" style="--c:${wc}">${escHtml(perfInitials(s.w.name))}</span>
-            <div class="pf-dname">
-              <div class="pf-title">${escHtml(s.w.name)}</div>
-              <div class="pf-sub">${escHtml(MONTH_NAMES[month] + " " + year)} · ${escHtml(perfVerdict(s.score))}${s.place ? " · " + s.place + ". sıra" : ""}</div>
-            </div>
-            <div class="pf-ring" style="--c:${color}"><b>${s.score == null ? "—" : s.score}</b><span>puan</span></div>
-          </div>
-          <div class="pf-meter lg"><i style="width:${Math.max(0, Math.min(100, s.score || 0))}%;background:${color};color:${color}"></i></div>
-          <div class="pf-mini">
-            ${perfMini("Otomatik", s.autoScore == null ? "—" : s.autoScore)}
-            ${perfMini("Artı", "+" + (s.manualPlus || 0), "var(--green)")}
-            ${perfMini("Eksi", (s.manualMinus ? "−" : "") + (s.manualMinus || 0), s.manualMinus ? "var(--red)" : "")}
-          </div>
+        <div class="card pf-hero pfs-card">
+          <div class="pfs-who"><span class="pf-av" style="--c:${wc}">${escHtml(perfInitials(s.w.name))}</span><div><b>${escHtml(s.w.name)}</b><small>${escHtml(MONTH_NAMES[month] + " " + year)}${s.place ? " · " + s.place + ". sıra" : ""}</small></div></div>
+          ${perfScoreHeadHtml(s, "Ay puanı")}
           ${edit ? `<div class="pf-give-row">
-            <button type="button" class="btn btn-primary pf-give-btn" onclick="openPerfGive('${perfEnc(s.w.id)}',1)">＋ Puan ver</button>
+            <button type="button" class="btn btn-primary pf-give-btn" onclick="openPerfGive('${perfEnc(s.w.id)}',1)">＋ Artı ver</button>
             <button type="button" class="btn btn-secondary pf-give-btn minus" onclick="openPerfGive('${perfEnc(s.w.id)}',-1)">− Eksi yaz</button>
           </div>` : ""}
-          <button type="button" class="btn btn-secondary btn-sm pf-rep-btn" onclick="openPerfMonthReport(${year},${month},'${perfEnc(s.w.id)}')">📊 Ay raporu</button>
+          <button type="button" class="pfs-link" onclick="openPerfMonthReport(${year},${month},'${perfEnc(s.w.id)}')">📊 Ay raporunu aç</button>
         </div>
-        <div class="pf-section">Günlük artı / eksi</div>
+        <div class="pf-section">Puan nasıl oluştu?</div>
+        ${perfBreakdownHtml(s)}
+        <div class="pf-section">Gün gün artı / eksi</div>
         ${perfTimelineHtml(s, edit)}
-        ${(() => { const hl = perfHelpVisits(s.w.id, year, month); const sm = perfHelpSummary(hl); return `<div class="pf-section">Yardım kayıtları · ${sm.visits} · ${escHtml(perfFmtMin(sm.mins))} · +${sm.pts}</div>` + perfHelpRowsHtml(hl); })()}
+        ${hl.length ? `<div class="pf-section">Yardıma gelme · ${sm.visits} kez · ${escHtml(perfFmtMin(sm.mins))} · +${sm.pts}</div>` + perfHelpRowsHtml(hl) : ""}
         <details class="pf-more"${moreOpen ? " open" : ""} ontoggle="window._pfMoreOpen=this.open">
           <summary>Ayrıntılı kayıtlar ve istisnalar</summary>
           <div class="pf-more-body">${perfPersonDetail(s, true)}</div>
@@ -29913,7 +29994,7 @@ service cloud.firestore {
             <div style="min-width:0;">
               <div class="pf-kicker">${escHtml(MONTH_NAMES[month] + " " + year)}</div>
               <div class="pf-title">Performans</div>
-              <div class="pf-sub">Her ay sıfırlanır · kişiye dokun, detay ve puan ver</div>
+              <div class="pf-sub">Her ay 100 puanla başlar · kişiye dokunup nedenini görün, artı / eksi verin</div>
             </div>
             <div class="pf-avg"><b style="color:${perfScoreColor(avg)}">${avg == null ? "—" : avg}</b><span>ortalama</span></div>
           </div>
@@ -29926,8 +30007,7 @@ service cloud.firestore {
           ${edit && perfRulesOpen ? perfRulesPanel(limits) : ""}
         </div>`;
       if (!rows.length) return html + `<div class="pf-empty" style="margin-top:12px;">Bu ay personel yok.</div>`;
-      html += `<div class="pf-section">Dereceler</div>${perfGradesTableHtml()}`;
-      html += `<div class="pf-section">Personel</div><div class="pf-list">`;
+      html += `<div class="pf-section">Personel · puana göre sıralı</div><div class="pf-list">`;
       rows.forEach(s => {
         const color = perfScoreColor(s.score);
         const wc = s.w.color || "#5b9cf6";
@@ -29947,7 +30027,7 @@ service cloud.firestore {
           <span class="pf-chev">›</span>
         </button>`;
       });
-      html += `</div>` + perfHelpAnalysisHtml(rows.map(r => r.w), year, month) + perfInfoPanelHtml();
+      html += `</div><div class="pf-section">Dereceler</div>${perfGradesTableHtml()}` + perfHelpAnalysisHtml(rows.map(r => r.w), year, month) + perfInfoPanelHtml();
       return html;
     }
     // ── ANALYTICS PAGE ──
@@ -41055,7 +41135,13 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     }
     function closeModal() {
       const hadThemeDraft = !!document.getElementById("ofun-theme");
-      document.getElementById("modal-container").innerHTML = "";
+      const mc = document.getElementById("modal-container");
+      const ov = mc && mc.querySelector(".modal-overlay");
+      const anim = document.documentElement.getAttribute("data-anim") || "on";
+      if (ov && anim !== "off" && !ov.classList.contains("lp-closing")) {
+        ov.classList.add("lp-closing");
+        setTimeout(() => { if (ov.parentNode === mc) mc.innerHTML = ""; }, anim === "lite" ? 110 : 170);
+      } else if (mc) mc.innerHTML = "";
       if (hadThemeDraft) { try { const tp = loadOwnerFunPrefs(); applyOwnerDashTheme(tp.dashTheme || "default"); applyOwnerDashAppearance(tp); } catch (e) {} }
       window._modalSaveFn = null;
     }
@@ -52309,6 +52395,129 @@ html[data-theme="light"] .font-opt { background: #f2f2f2; }
 .ann-rc-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--lp-hair); }
 .ann-rc-row b { display: block; font-size: 13px; color: var(--text); }
 .ann-rc-row small { display: block; font-size: 11.5px; color: var(--text3); }
+/* ═══ Performans sayfası (1.1.34) ═══ */
+.pfs-card { padding: 16px !important; }
+.pfs-who { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--lp-hair); }
+.pfs-who b { display: block; font-size: 15px; color: var(--text); }
+.pfs-who small { display: block; font-size: 11.5px; color: var(--text3); margin-top: 1px; }
+.pfs-head { display: flex; align-items: center; gap: 16px; }
+.pfs-num { font-family: var(--font-display); font-size: 52px; font-weight: 900; line-height: 1; letter-spacing: -.02em; flex-shrink: 0; }
+.pfs-num small { font-size: 14px; color: var(--text3); font-weight: 700; margin-left: 2px; }
+.pfs-txt { min-width: 0; }
+.pfs-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); }
+.pfs-grade { font-size: 18px; font-weight: 800; margin-top: 2px; }
+.pfs-next { font-size: 12px; color: var(--text2); margin-top: 2px; }
+.pfs-card .pf-meter.lg { margin-top: 14px; }
+.pfs-facts { font-size: 12px; color: var(--text2); margin-top: 10px; }
+.pfs-link { background: none; border: 0; padding: 10px 0 0; color: var(--accent); font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.pfs-break { border-top: 1px solid var(--lp-hair); }
+.pfs-row, .pfs-break .perf-ledger-row { display: flex !important; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 2px !important; border-bottom: 1px solid var(--lp-hair) !important; background: transparent !important; border-radius: 0 !important; margin: 0 !important; }
+.pfs-row-t { min-width: 0; }
+.pfs-row-t b { display: block; font-size: 13px; color: var(--text); font-weight: 700; }
+.pfs-row-t small { display: block; font-size: 11.5px; color: var(--text3); margin-top: 2px; line-height: 1.4; }
+.pfs-pts { font-family: var(--font-display); font-weight: 800; font-size: 15px; flex-shrink: 0; }
+.pfs-row.base .pfs-pts { color: var(--text2); }
+.pfs-row.total { border-bottom: 0 !important; }
+.pfs-row.total b { font-size: 14px; }
+.pfs-row.total .pfs-pts { font-size: 20px; }
+.pfs-today { display: flex; align-items: baseline; gap: 12px; padding: 4px 2px 10px; }
+.pfs-today b { font-family: var(--font-display); font-size: 26px; font-weight: 900; }
+.pfs-today span { font-size: 12.5px; color: var(--text2); }
+#app-screen#app-screen .pf-day { background: transparent !important; border: 0 !important; border-radius: 0 !important; margin: 0 !important; }
+#app-screen#app-screen .pf-day-hd { background: transparent !important; padding: 12px 2px 6px !important; border-bottom: 1px solid var(--lp-hair) !important; font-size: 12px; font-weight: 800; color: var(--text2); }
+#app-screen#app-screen .pf-it { padding: 10px 2px !important; border-top: 0 !important; border-bottom: 1px solid var(--lp-hair); }
+#app-screen#app-screen .pf-list { gap: 0 !important; margin-top: 0 !important; border-top: 1px solid var(--lp-hair); }
+#app-screen#app-screen .pf-card { background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--lp-hair) !important; border-radius: 0 !important; box-shadow: none !important; padding: 12px 2px !important; }
+#app-screen#app-screen .pf-mini > div { background: transparent !important; border: 0 !important; border-left: 1px solid var(--lp-hair) !important; border-radius: 0 !important; }
+#app-screen#app-screen .pf-mini > div:first-child { border-left: 0 !important; }
+/* ═══ 1.1.34: piksel yazı okunurluğu ═══ */
+html[data-font="pixel"], html[data-font="retro"] { -webkit-font-smoothing: none; -moz-osx-font-smoothing: unset; font-smooth: never; text-rendering: optimizeSpeed; font-synthesis: none; }
+html[data-font="pixel"] body { font-size-adjust: 0.52; }
+html[data-font="retro"] body { font-size-adjust: 0.53; font-size: 16px; letter-spacing: 0; }
+html[data-font="pixel"] *, html[data-font="retro"] * { letter-spacing: 0 !important; text-shadow: none !important; font-size-adjust: inherit; }
+html[data-font="pixel"] :is(.btn, .section-hd, .card-title, .pf-title, .tdy-title, .ann-h1, .pfs-num, .pfs-pts, .pf-score),
+html[data-font="retro"] :is(.btn, .section-hd, .card-title, .pf-title, .tdy-title, .ann-h1, .pfs-num, .pfs-pts, .pf-score) { font-weight: 400 !important; }
+html[data-font="pixel"] :is([style*="font-size:8px"],[style*="font-size: 8px"],[style*="font-size:9px"],[style*="font-size: 9px"],[style*="font-size:10px"],[style*="font-size: 10px"],[style*="font-size:10.5px"],[style*="font-size:11px"],[style*="font-size: 11px"]),
+html[data-font="retro"] :is([style*="font-size:8px"],[style*="font-size: 8px"],[style*="font-size:9px"],[style*="font-size: 9px"],[style*="font-size:10px"],[style*="font-size: 10px"],[style*="font-size:10.5px"],[style*="font-size:11px"],[style*="font-size: 11px"]) { font-size: 12px !important; }
+html[data-font="pixel"] :is(small, .pf-mini span, .pf-kicker, .pfs-title, .nav-section-label, .nav-logo-sub, .app-version-label, .card-title, .pf-section, .tdy-stat span, .pr-txt small, .pfc-desc, .qrl-sub, .stn-date, .ann-meta, .emp-hint, .anim-opt span, .font-opt b, label, .badge, [class*="-label"], [class*="-sub"], [class*="-meta"], [class*="-kicker"]),
+html[data-font="retro"] :is(small, .pf-mini span, .pf-kicker, .pfs-title, .nav-section-label, .nav-logo-sub, .app-version-label, .card-title, .pf-section, .tdy-stat span, .pr-txt small, .pfc-desc, .qrl-sub, .stn-date, .ann-meta, .emp-hint, .anim-opt span, .font-opt b, label, .badge, [class*="-label"], [class*="-sub"], [class*="-meta"], [class*="-kicker"]) { font-size: max(12px, 1em) !important; }
+html[data-font="pixel"] :is(.pf-mini span, .pf-kicker, .pfs-title, .nav-section-label, .card-title, .pf-section),
+html[data-font="retro"] :is(.pf-mini span, .pf-kicker, .pfs-title, .nav-section-label, .card-title, .pf-section) { text-transform: none !important; }
+/* ═══ 1.1.34: puan kuralları hizalama + sade kriter listesi ═══ */
+#app-screen#app-screen .pr-row .perf-field-in { width: 128px; flex: 0 0 128px; display: flex !important; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 !important; }
+#app-screen#app-screen .pr-row .perf-field-in input { width: 72px !important; flex: 0 0 72px; text-align: center; margin: 0 !important; height: 40px; box-sizing: border-box; }
+#app-screen#app-screen .pr-row .perf-field-in em { width: 40px; flex: 0 0 40px; text-align: left; font-style: normal; font-size: 12px; color: var(--text3); }
+#app-screen#app-screen .pfc { display: block !important; padding: 0 !important; background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--lp-hair) !important; border-radius: 0 !important; margin: 0 !important; }
+.pfc-sum { display: flex; align-items: center; gap: 10px; padding: 11px 2px; cursor: pointer; }
+.pfc-t { flex: 1; min-width: 0; }
+.pfc-name { display: block; font-size: 13px; color: var(--text); }
+.pfc-desc { display: block; font-size: 11.5px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.pfc-chev { color: var(--text3); font-size: 18px; transition: transform .2s; }
+.pfc.open .pfc-chev { transform: rotate(90deg); }
+.pfc-edit { display: none; padding: 2px 2px 12px; }
+.pfc.open .pfc-edit { display: flex; flex-direction: column; gap: 8px; }
+.pfc.open .pfc-sum { padding-bottom: 6px; }
+.pfc-edit .pf-c-name, .pfc-edit .pf-c-desc { width: 100%; box-sizing: border-box; }
+.pfc-acts { display: flex; align-items: center; gap: 6px; }
+.pfc-delbtn, .pfc-ok { background: none; border: 0; font-size: 12.5px; font-weight: 700; padding: 6px 8px; cursor: pointer; color: var(--text2); }
+.pfc-delbtn { color: var(--red, #e5484d); }
+.pfc-ok { color: var(--accent); }
+/* ═══ 1.1.34: Personel Düzenle ferah ═══ */
+#page-employee-edit .emp-edit-page { padding: 8px 6px 28px; }
+#page-employee-edit .emp-edit-page-hd { padding-bottom: 22px !important; margin-bottom: 8px !important; }
+#app-screen#app-screen #page-employee-edit .emp-edit-section-hd { padding: 18px 0 !important; min-height: 60px; font-size: 15px !important; }
+#app-screen#app-screen #page-employee-edit .emp-edit-section:not(.collapsed) { padding-bottom: 24px !important; }
+#page-employee-edit .field { margin-bottom: 18px !important; }
+#page-employee-edit .field > label { display: block; margin-bottom: 8px !important; font-size: 12.5px; }
+#page-employee-edit :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), select, textarea) { min-height: 48px; padding: 12px 14px !important; font-size: 15px !important; border-radius: 12px !important; box-sizing: border-box; }
+#page-employee-edit textarea { min-height: 96px; }
+#page-employee-edit .emp-edit-grid-2 { gap: 16px 18px !important; }
+#app-screen#app-screen #page-employee-edit .emp-tg-row { min-height: 56px; padding-top: 14px !important; padding-bottom: 14px !important; }
+#page-employee-edit .emp-hint { line-height: 1.55; margin: 6px 0 14px !important; }
+#page-employee-edit .emp-sub-hd { margin-top: 22px !important; margin-bottom: 10px !important; }
+#page-employee-edit .emp-edit-actions .btn { min-height: 48px; min-width: 140px; font-size: 15px; }
+#page-employee-edit .stn-card { margin-top: 28px; }
+/* ═══ 1.1.34: daha fazla animasyon ═══ */
+@keyframes lpPageIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes lpFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lpFadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes lpModalOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(12px) scale(.97); } }
+@keyframes lpSheetUp { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes lpNavBar { from { box-shadow: inset 0 0 0 currentColor; } to { box-shadow: inset 3px 0 0 currentColor; } }
+@keyframes lpToastIn { 0% { opacity: 0; transform: translateY(24px) scale(.96); } 60% { opacity: 1; transform: translateY(-3px) scale(1.01); } 100% { opacity: 1; transform: none; } }
+@keyframes lpShimmer { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+@keyframes lpCardIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+html[data-anim="on"] .page.active { animation: lpPageIn .34s cubic-bezier(.2,.7,.2,1) both !important; }
+html[data-anim="lite"] .page.active { animation: lpFade .16s ease-out both !important; }
+html[data-anim="on"] .page.active > :is(.card, div > .card) { animation: lpCardIn .38s cubic-bezier(.2,.7,.2,1) both; }
+html[data-anim="on"] .page.active .card:nth-child(2) { animation-delay: .04s; }
+html[data-anim="on"] .page.active .card:nth-child(3) { animation-delay: .08s; }
+html[data-anim="on"] .page.active .card:nth-child(4) { animation-delay: .12s; }
+html[data-anim="on"] .page.active .card:nth-child(n+5) { animation-delay: .16s; }
+html[data-anim="on"] .page.active :is(.pf-card, .pf-it, .pfs-row, .pr-sum-row, .pfc, .qrl-row, .emp-edit-section, .notif-row, .wn-row, .tdy-stat, .pf-day) { animation: lpRowIn .34s cubic-bezier(.2,.7,.2,1) both; }
+html[data-anim="on"] .page.active :is(.pf-card, .pf-it, .pfs-row, .pr-sum-row, .pfc, .qrl-row, .emp-edit-section, .notif-row, .wn-row, .tdy-stat, .pf-day):nth-child(2) { animation-delay: .035s; }
+html[data-anim="on"] .page.active :is(.pf-card, .pf-it, .pfs-row, .pr-sum-row, .pfc, .qrl-row, .emp-edit-section, .notif-row, .wn-row, .tdy-stat, .pf-day):nth-child(3) { animation-delay: .07s; }
+html[data-anim="on"] .page.active :is(.pf-card, .pf-it, .pfs-row, .pr-sum-row, .pfc, .qrl-row, .emp-edit-section, .notif-row, .wn-row, .tdy-stat, .pf-day):nth-child(4) { animation-delay: .105s; }
+html[data-anim="on"] .page.active :is(.pf-card, .pf-it, .pfs-row, .pr-sum-row, .pfc, .qrl-row, .emp-edit-section, .notif-row, .wn-row, .tdy-stat, .pf-day):nth-child(5) { animation-delay: .14s; }
+html[data-anim="on"] .page.active :is(.pf-card, .pf-it, .pfs-row, .pr-sum-row, .pfc, .qrl-row, .emp-edit-section, .notif-row, .wn-row, .tdy-stat, .pf-day):nth-child(n+6) { animation-delay: .17s; }
+html[data-anim="on"] .modal-overlay { animation: lpFade .2s ease-out both; }
+html[data-anim="lite"] .modal-overlay, html[data-anim="lite"] .modal { animation: lpFade .12s ease-out both; }
+html[data-anim="on"] .modal-overlay.lp-closing { animation: lpFadeOut .17s ease-in both; pointer-events: none; }
+html[data-anim="on"] .modal-overlay.lp-closing .modal { animation: lpModalOut .17s ease-in both; }
+html[data-anim="lite"] .modal-overlay.lp-closing { animation: lpFadeOut .11s linear both; pointer-events: none; }
+@media (max-width: 640px) { html[data-anim="on"] .modal-overlay:not(.lp-closing) .modal { animation: lpSheetUp .3s cubic-bezier(.2,.8,.2,1) both; } }
+html[data-anim="on"] :is(.btn, .nav-item, .anim-opt, .font-opt, .tdy-stat, .pf-card, .tdy-row, .ann-act, .stn-btn, .pfc-sum, .emp-row) { transition: transform .12s ease, background-color .18s, color .18s, box-shadow .22s, border-color .18s !important; }
+html[data-anim="on"] :is(.btn, .nav-item, .anim-opt, .font-opt, .tdy-stat, .pf-card, .tdy-row, .pfc-sum, .emp-row):active { transform: scale(.965); }
+html[data-anim="lite"] :is(.btn, .anim-opt, .font-opt):active { transform: scale(.98); }
+html[data-anim="on"] #app-screen#app-screen .nav-item.active { animation: lpNavBar .28s cubic-bezier(.2,.7,.2,1) both; }
+html[data-anim="on"] :is([class*="tab"], .seg-btn, .pill-btn) { transition: background-color .2s, color .2s, box-shadow .25s, border-color .2s; }
+html[data-anim="on"] #toast.show { animation: lpToastIn .38s cubic-bezier(.2,.8,.2,1) both; }
+html[data-anim="lite"] #toast.show { animation: lpFade .15s ease-out both; }
+.lp-skel { display: block; height: 11px; border-radius: 6px; margin: 6px 0; background: linear-gradient(90deg, rgba(140,140,140,.12) 25%, rgba(140,140,140,.26) 50%, rgba(140,140,140,.12) 75%); background-size: 200% 100%; }
+html[data-anim="on"] .lp-skel, html[data-anim="lite"] .lp-skel { animation: lpShimmer 1.3s linear infinite; }
+.lp-skel-row { padding: 10px 0; border-bottom: 1px solid var(--lp-hair); }
+html[data-anim="on"] .pf-meter i { animation: lpBarGrow .8s cubic-bezier(.2,.7,.2,1) both; transform-origin: left; }
+@keyframes lpBarGrow { from { transform: scaleX(0); } to { transform: none; } }
 /* Performans: yardım kaydı işlemleri */
 .pf-help-acts { display: flex; gap: 12px; margin-top: 4px; }
 .pf-help-acts button { background: none; border: 0; padding: 2px 0; font-size: 11px; font-weight: 700; color: var(--accent); cursor: pointer; }
