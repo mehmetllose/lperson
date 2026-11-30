@@ -9798,7 +9798,7 @@
             <div class="settings-masonry">
             <!-- Profilim (1.1.35) -->
             <div class="card" id="my-profile-card">
-              <div class="card-title">👤 Profilim</div>
+              <div class="card-title">👤 Profil fotoğrafı</div>
               <div id="my-profile-root"></div>
             </div>
             <!-- Uygulama Güncellemesi (yalnızca Android uygulaması) -->
@@ -10172,6 +10172,11 @@
               <div id="leave-type-list" style="margin-bottom:12px;"></div>
               <button class="btn btn-secondary btn-sm" onclick="openAddLeaveTypeModal()">+ Yeni İzin Türü</button>
             </div>
+            <div class="card" id="month-line-colors-card">
+              <div class="card-title">🎨 Ay görünümü renkleri</div>
+              <div class="mlc-hint">Ay görünümünde günlerin arasındaki çizgi, günün durumuna göre bu renkte parlar.</div>
+              <div id="month-line-colors"></div>
+            </div>
 
             </div>
             <div class="settings-wide">
@@ -10311,7 +10316,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.35"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.36"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -20871,7 +20876,7 @@ service cloud.firestore {
           const readN = staff.filter(u => u.annRead && u.annRead[a.id]).length;
           foot = `<div class="ann-foot"><button type="button" class="ann-rcpt" onclick="openAnnReceipts('${a.id}')">👁 ${readN}/${staff.length} okudu</button><span class="ann-sp"></span><button type="button" class="ann-act" onclick="annTogglePin('${a.id}')">${a.pinned ? "Sabitlemeyi kaldır" : "Sabitle"}</button><button type="button" class="ann-act" onclick="openAnnModal('${a.id}')">Düzenle</button><button type="button" class="ann-act ann-del" onclick="deleteAnn('${a.id}')">Sil</button></div>`;
         }
-        return `<div class="ann-row${a.pinned ? " pinned" : ""}${isNew ? " unread" : ""}"><div class="ann-ic">${a.pinned ? "📌" : "📢"}</div><div class="ann-main"><div class="ann-tline"><span class="ann-title">${escHtml(a.title || "Duyuru")}</span>${isNew ? '<span class="ann-new">Yeni</span>' : ""}</div><div class="ann-meta">${escHtml(annWhen(a.createdAt))}${a.updatedAt ? " · düzenlendi" : ""}</div><div class="ann-text">${escHtml(a.text || "")}</div>${foot}</div></div>`;
+        return `<div class="ann-row${a.pinned ? " pinned" : ""}${isNew ? " unread" : ""}"><div class="ann-ic">${a.pinned ? "📌" : "📢"}</div><div class="ann-main"><div class="ann-tline"><span class="ann-title">${escHtml(a.title || "Duyuru")}</span>${isNew ? '<span class="ann-new">Yeni</span>' : ""}${isP && a.home ? '<span class="ann-home-tag">🏠 Ana ekranda</span>' : ""}</div><div class="ann-meta">${escHtml(annWhen(a.createdAt))}${a.updatedAt ? " · düzenlendi" : ""}</div><div class="ann-text">${escHtml(a.text || "")}</div>${foot}</div></div>`;
       }).join("");
       root.innerHTML = head + `<div class="ann-list">${rows}</div>`;
       if (!isP) annMarkAllRead(list);
@@ -20896,6 +20901,7 @@ service cloud.firestore {
         <div class="field"><label>Başlık</label><input type="text" id="ann-title" maxlength="80" placeholder="Örn. Cumartesi toplantısı" value="${escHtml((a && a.title) || "")}"/></div>
         <div class="field"><label>Metin</label><textarea id="ann-text" rows="5" maxlength="1500" placeholder="Duyurunun ayrıntıları">${escHtml((a && a.text) || "")}</textarea></div>
         <label class="ann-chk"><input type="checkbox" id="ann-pin" ${a && a.pinned ? "checked" : ""}/> 📌 En üste sabitle</label>
+        <label class="ann-chk"><input type="checkbox" id="ann-home" ${!a || a.home ? "checked" : ""}/> 🏠 Ana ekranda göster <small style="color:var(--text3);font-weight:500;">(uygulama açılınca personel doğrudan okur)</small></label>
         <label class="ann-chk"><input type="checkbox" id="ann-push" ${a ? "" : "checked"}/> 🔔 Personele bildirim gönder</label>`, () => submitAnn(id || ""));
       setTimeout(() => document.getElementById("ann-title")?.focus(), 60);
     }
@@ -20904,13 +20910,14 @@ service cloud.firestore {
       const text = String(document.getElementById("ann-text")?.value || "").trim();
       const pinned = !!document.getElementById("ann-pin")?.checked;
       const push = !!document.getElementById("ann-push")?.checked;
+      const home = !!document.getElementById("ann-home")?.checked;
       if (!title) { showToast("Başlık girin", "warn"); return false; }
       if (!text) { showToast("Metin girin", "warn"); return false; }
       const list = annList();
       const now = new Date().toISOString();
       let a;
-      if (id) { a = list.find(x => x.id === id); if (!a) return true; Object.assign(a, { title, text, pinned, updatedAt: now }); }
-      else { a = { id: "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title, text, pinned, createdAt: now, by: currentUser.id || "" }; list.unshift(a); }
+      if (id) { a = list.find(x => x.id === id); if (!a) return true; Object.assign(a, { title, text, pinned, home, updatedAt: now }); }
+      else { a = { id: "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title, text, pinned, home, createdAt: now, by: currentUser.id || "" }; list.unshift(a); }
       const ok = await annSaveList(list);
       if (!ok) return false;
       if (push) {
@@ -20943,7 +20950,40 @@ service cloud.firestore {
         <div class="ann-rc-h" style="margin-top:14px;">⏳ Okumayanlar (${unread.length})</div>${unread.map(u => row(u, "Okumadı")).join("") || '<div class="ann-empty">Herkes okudu 🎉</div>'}`, () => true);
       try { const ft = document.querySelector("#modal-container .modal-footer"); if (ft) { ft.querySelector(".btn-secondary")?.remove(); const b = ft.querySelector(".btn-primary"); if (b) b.textContent = "Tamam"; } } catch (e) {}
     }
-    setInterval(() => { try { syncAnnDot(); if (currentPage === "announcements" && currentUser?.role === "patron" && !document.querySelector("#modal-container .modal-overlay")) renderAnnouncementsPage(); } catch (e) {} }, 30000);
+    /* Ana ekranda göster: personel uygulamayı açınca okunmamış duyuru doğrudan ekrana gelir; görünce okundu sayılır */
+    const _annHomeShown = new Set();
+    function annHomePending() {
+      if (!currentUser || currentUser.role !== "calisan") return [];
+      const r = (annMe() && annMe().annRead) || {};
+      return annList().filter(a => a.home && !r[a.id] && !_annHomeShown.has(a.id));
+    }
+    function annHomePop() {
+      try {
+        if (document.getElementById("ann-home-pop")) return;
+        if (document.querySelector("#modal-container .modal-overlay")) return;
+        const list = annHomePending(); if (!list.length) return;
+        const a = list[list.length - 1] && list.find(x => x.pinned) || list[0];
+        _annHomeShown.add(a.id);
+        const el = document.createElement("div");
+        el.id = "ann-home-pop"; el.className = "ann-home-pop";
+        const more = list.length - 1;
+        el.innerHTML = `<div class="ahp-card" role="dialog" aria-label="Duyuru">
+          <div class="ahp-k">📢 Duyuru${a.pinned ? " · 📌" : ""}<span>${escHtml(annWhen(a.createdAt))}</span></div>
+          <div class="ahp-t">${escHtml(a.title || "Duyuru")}</div>
+          <div class="ahp-x">${escHtml(a.text || "")}</div>
+          <div class="ahp-f">${more > 0 ? `<span class="ahp-more">+${more} duyuru daha</span>` : "<span></span>"}<button type="button" class="btn btn-primary btn-sm" onclick="annHomeClose()">Okudum</button></div>
+        </div>`;
+        el.addEventListener("click", ev => { if (ev.target === el) annHomeClose(); });
+        document.body.appendChild(el);
+        setTimeout(() => { try { if (document.getElementById("ann-home-pop")) annMarkAllRead([a]); } catch (e) {} }, 1200);
+      } catch (e) { console.warn("[ann] ana ekran", e); }
+    }
+    function annHomeClose() {
+      const el = document.getElementById("ann-home-pop");
+      if (el) { el.classList.add("out"); setTimeout(() => el.remove(), 200); }
+      setTimeout(annHomePop, 450);
+    }
+    setInterval(() => { try { syncAnnDot(); if (currentPage === "announcements" && currentUser?.role === "patron" && !document.querySelector("#modal-container .modal-overlay")) renderAnnouncementsPage(); annHomePop(); } catch (e) {} }, 30000);
     /* Masaüstü: sol menü başlığı ile ana başlığın alt çizgisi aynı hizada */
     function syncSidebarHeadHeight() {
       try {
@@ -21033,37 +21073,29 @@ service cloud.firestore {
     function renderMyProfileCard() {
       const root = document.getElementById("my-profile-root"); if (!root || !currentUser) return;
       const me = (DB.users || []).find(x => x.id === currentUser.id) || currentUser;
-      const p = me.profile || {};
       const photo = _myProfileDraftPhoto != null ? _myProfileDraftPhoto : (me.photoUrl || "");
       const c = me.color || userAvatar(me.name || "P");
       const ini = String(me.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
+      const dirty = _myProfileDraftPhoto != null;
       root.innerHTML = `<div class="mp-top">
           <div class="mp-av" style="background:${c}22;color:${c};${photo ? "background-image:url('" + photo.replace(/'/g, "") + "');" : ""}">${photo ? "" : escHtml(ini)}</div>
-          <div class="mp-top-t"><b>${escHtml(me.name || "")}</b><small>${escHtml(p.nickname ? "“" + p.nickname + "”" : "Takma ad yok")}</small>
-            <div class="mp-ph-acts"><label class="btn btn-secondary btn-sm mp-file">📷 Fotoğraf seç<input type="file" accept="image/*" onchange="onMyProfilePhoto(this)"/></label>${photo ? '<button type="button" class="btn btn-secondary btn-sm" onclick="_myProfileDraftPhoto=\'\';renderMyProfileCard()">Kaldır</button>' : ""}</div>
+          <div class="mp-top-t"><b>${escHtml(me.name || "")}</b><small>${photo ? "Fotoğrafın listelerde baş harfler yerine görünür." : "Henüz fotoğraf yok."}</small>
+            <div class="mp-ph-acts"><label class="btn btn-secondary btn-sm mp-file">📷 Fotoğraf seç<input type="file" accept="image/*" onchange="onMyProfilePhoto(this)"/></label>${photo ? '<button type="button" class="btn btn-secondary btn-sm" onclick="_myProfileDraftPhoto=\'\';renderMyProfileCard()">Kaldır</button>' : ""}${dirty ? '<button type="button" class="btn btn-primary btn-sm" id="mp-save" onclick="saveMyProfile()">Kaydet</button>' : ""}</div>
           </div>
-        </div>
-        <div class="field"><label>Görünen ad / takma ad</label><input id="mp-nick" maxlength="30" placeholder="örn. Ali Usta" value="${escHtml(p.nickname || "")}"/></div>
-        <div class="field"><label>Telefon (isteğe bağlı)</label><input id="mp-phone" type="tel" maxlength="20" placeholder="05xx xxx xx xx" value="${escHtml(p.phone || "")}"/></div>
-        <div class="field"><label>Kısa tanıtım</label><textarea id="mp-bio" rows="3" maxlength="160" placeholder="Kendinden kısaca bahset (en fazla 160 karakter)">${escHtml(p.bio || "")}</textarea></div>
-        <div class="mp-foot"><span class="mp-note">Fotoğraf 256×256 boyutuna küçültülür. Profilini şirketindeki yöneticiler görür.</span><button type="button" class="btn btn-primary btn-sm" id="mp-save" onclick="saveMyProfile()">Profili kaydet</button></div>`;
+        </div>`;
     }
     async function onMyProfilePhoto(inp) {
       const f = inp && inp.files && inp.files[0]; if (!f) return;
       if (!/^image\//.test(f.type || "")) { showToast("Lütfen bir görsel seçin", "warn"); return; }
-      try { _myProfileDraftPhoto = await lpResizeImage(f, 256); renderMyProfileCard(); showToast("Fotoğraf hazır, «Profili kaydet»e basın"); }
+      try { _myProfileDraftPhoto = await lpResizeImage(f, 256); renderMyProfileCard(); showToast("Fotoğraf hazır, «Kaydet»e basın"); }
       catch (e) { showToast(e.message || "Fotoğraf işlenemedi", "err"); }
     }
     async function saveMyProfile() {
       if (!currentUser) return;
       const btn = document.getElementById("mp-save"); if (btn) { btn.disabled = true; btn.textContent = "Kaydediliyor…"; }
       const me = (DB.users || []).find(x => x.id === currentUser.id) || currentUser;
-      const profile = {
-        nickname: String(document.getElementById("mp-nick")?.value || "").trim().slice(0, 30),
-        phone: String(document.getElementById("mp-phone")?.value || "").trim().slice(0, 20),
-        bio: String(document.getElementById("mp-bio")?.value || "").trim().slice(0, 160),
-      };
-      const upd = { profile, profileUpdatedAt: new Date().toISOString() };
+      if (_myProfileDraftPhoto == null) { renderMyProfileCard(); return; }
+      const upd = { profileUpdatedAt: new Date().toISOString() };
       let where = "";
       if (_myProfileDraftPhoto != null) {
         if (!_myProfileDraftPhoto) { upd.photoUrl = ""; upd.photoStorage = false; }
@@ -21086,16 +21118,54 @@ service cloud.firestore {
         Object.assign(me, upd); if (me !== currentUser) Object.assign(currentUser, upd);
         try { localCacheSave(); } catch (e) {}
         _myProfileDraftPhoto = null;
-        showToast("Profil kaydedildi ✓", "success");
+        showToast("Profil fotoğrafı kaydedildi ✓", "success");
         lpApplyNavAvatar();
       } catch (e) {
         console.warn("[profil] kaydedilemedi", e);
-        showToast("Profil kaydedilemedi (izin yok veya bağlantı sorunu)", "err");
+        showToast("Fotoğraf kaydedilemedi (izin yok veya bağlantı sorunu)", "err");
       }
       renderMyProfileCard();
     }
+    function lpEmpPhotoActs(w) {
+      try {
+        const row = document.querySelector("#page-employee-edit .emp-edit-idrow"); if (!row || !w) return;
+        let box = document.getElementById("emp-photo-acts");
+        if (!box) { box = document.createElement("div"); box.id = "emp-photo-acts"; box.className = "emp-photo-acts"; row.appendChild(box); }
+        if (currentUser?.role !== "patron" && !(typeof canManageCompanyUsers === "function" && canManageCompanyUsers())) { box.innerHTML = ""; return; }
+        box.innerHTML = `<label class="btn btn-secondary btn-sm mp-file">📷 Fotoğraf<input type="file" accept="image/*" onchange="onEmpPhotoPick(this,'${escHtml(w.id)}')"/></label>${w.photoUrl ? `<button type="button" class="btn btn-secondary btn-sm" onclick="setEmpPhoto('${escHtml(w.id)}','')">Kaldır</button>` : ""}`;
+      } catch (e) {}
+    }
+    async function onEmpPhotoPick(inp, uid) {
+      const f = inp && inp.files && inp.files[0]; if (!f) return;
+      if (!/^image\//.test(f.type || "")) { showToast("Lütfen bir görsel seçin", "warn"); return; }
+      try { const d = await lpResizeImage(f, 256); await setEmpPhoto(uid, d); }
+      catch (e) { showToast(e.message || "Fotoğraf işlenemedi", "err"); }
+    }
+    async function setEmpPhoto(uid, dataUrl) {
+      const w = (DB.users || []).find(u => u.id === uid); if (!w) return;
+      if (!dataUrl && !confirm("Fotoğraf kaldırılsın mı?")) return;
+      let url = dataUrl || "", storage = false;
+      if (dataUrl) {
+        try {
+          if (typeof firebase !== "undefined" && firebase.storage && w.companyId) {
+            const ref = firebase.storage().ref("companies/" + w.companyId + "/avatars/" + uid + ".jpg");
+            await ref.putString(dataUrl, "data_url", { contentType: "image/jpeg", cacheControl: "public,max-age=86400" });
+            url = await ref.getDownloadURL(); storage = true;
+          }
+        } catch (e) { url = dataUrl; storage = false; }
+      }
+      const upd = { photoUrl: url, photoStorage: storage, profileUpdatedAt: new Date().toISOString() };
+      try {
+        await fsSetDoc("users", uid, upd, { merge: true });
+        Object.assign(w, upd); try { localCacheSave(); } catch (e) {}
+        showToast(url ? "Fotoğraf kaydedildi ✓" : "Fotoğraf kaldırıldı", "success");
+      } catch (e) { showToast("Fotoğraf kaydedilemedi", "err"); }
+      try { renderEmployeeEditPage(); } catch (e) {}
+      try { lpApplyNavAvatar(); } catch (e) {}
+    }
     function launchApp() {
       setTimeout(() => { try { syncAnnDot(); } catch (e) {} }, 4000);
+      setTimeout(() => { try { annHomePop(); } catch (e) {} }, 2500);
       setTimeout(() => { try { lpApplyNavAvatar(); } catch (e) {} }, 1500);
       setTimeout(syncSidebarHeadHeight, 600);
       try { applyAnimLevel(); } catch (e) {}
@@ -25478,16 +25548,45 @@ service cloud.firestore {
       return menu;
     }
     function positionShiftCtxMenu(menu, e) {
-      const vw = window.innerWidth, vh = window.innerHeight;
-      let x = e.clientX, y = e.clientY;
+      try {
+        if (menu.parentElement !== document.body) {
+          document.querySelectorAll("body > #shift-ctx-menu").forEach(m => { if (m !== menu) m.remove(); });
+          document.body.appendChild(menu);
+        }
+      } catch (x) {}
+      const vw = document.documentElement.clientWidth || window.innerWidth, vh = window.innerHeight;
+      const M = 8;
+      menu.style.position = "fixed";
+      menu.style.right = "auto"; menu.style.bottom = "auto";
+      menu.style.transform = "none";
+      menu.style.maxWidth = (vw - M * 2) + "px";
+      menu.style.maxHeight = (vh - M * 2) + "px";
+      menu.style.overflowY = "auto";
+      menu.style.left = "0px"; menu.style.top = "0px";
       menu.style.display = "block";
-      const mw = menu.offsetWidth, mh = menu.offsetHeight;
-      if (x + mw > vw - 10) x = vw - mw - 10;
-      if (y + mh > vh - 10) y = vh - mh - 10;
-      if (x < 10) x = 10;
-      if (y < 10) y = 10;
-      menu.style.left = x + "px";
-      menu.style.top  = y + "px";
+      const mw = menu.offsetWidth, mh = Math.min(menu.scrollHeight, vh - M * 2);
+      let anchor = null;
+      try { anchor = (e && (e.currentTarget && e.currentTarget.getBoundingClientRect ? e.currentTarget : null)) || (e && e.target && e.target.closest ? e.target.closest("td, [onclick], [oncontextmenu]") : null); } catch (x) {}
+      let x, y;
+      const r = anchor && anchor !== document && anchor !== window && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+      if (r && r.width > 0 && r.width < vw * 0.8) {
+        x = r.right + 6;
+        if (x + mw > vw - M) x = r.left - mw - 6;
+        y = r.top;
+        if (x < M) {
+          x = Math.max(M, Math.min(vw - mw - M, r.left + r.width / 2 - mw / 2));
+          y = r.bottom + 6;
+          if (y + mh > vh - M && r.top - mh - 6 >= M) y = r.top - mh - 6;
+        }
+      } else {
+        x = (e && e.clientX) || vw / 2 - mw / 2; y = (e && e.clientY) || M;
+      }
+      if (x + mw > vw - M) x = vw - mw - M;
+      if (y + mh > vh - M) y = vh - mh - M;
+      if (x < M) x = M;
+      if (y < M) y = M;
+      menu.style.left = Math.round(x) + "px";
+      menu.style.top  = Math.round(y) + "px";
       setTimeout(() => {
         let downOutside = false;
         const onDown = (ev) => {
@@ -26655,6 +26754,29 @@ service cloud.firestore {
     // ═══════════════════════════════════════════════════════════════════
     // DAY ROW
     // ═══════════════════════════════════════════════════════════════════
+    const MONTH_LINE_DEFAULTS = { normal: "#4ade80", overtime: "#38bdf8", short: "#fb923c", missing: "#ff5555", open: "#f5a623", weeklyOff: "#fbbf24" };
+    function monthLineColors() {
+      const c = getCompany();
+      const s = (c && c.settings && c.settings.monthLineColors) || {};
+      return { ...MONTH_LINE_DEFAULTS, ...s };
+    }
+    function renderMonthLineColorsCard() {
+      const root = document.getElementById("month-line-colors"); if (!root) return;
+      const mc = monthLineColors();
+      const rows = [["normal", "Normal gün", "Plan kadar çalışılan gün"], ["overtime", "Fazla mesai", "Plandan fazla çalışılan gün"], ["short", "Eksik saat", "Plandan az çalışılan gün"], ["missing", "Eksik kayıt", "Vardiya var ama giriş yok"], ["weeklyOff", "Hafta tatili", ""]];
+      root.innerHTML = rows.map(([k, l, d]) => `<label class="mlc-row"><span class="mlc-sw" style="--c:${escHtml(mc[k])}"></span><span class="mlc-t"><b>${l}</b>${d ? `<small>${d}</small>` : ""}</span><input type="color" value="${escHtml(mc[k])}" onchange="setMonthLineColor('${k}', this.value)"/></label>`).join("")
+        + `<div class="mlc-foot"><span>İzin günleri, izin türünün rengini kullanır (yukarıdaki İzin Türleri).</span><button type="button" class="btn btn-secondary btn-sm" onclick="setMonthLineColor('', '')">Varsayılan</button></div>`;
+    }
+    function setMonthLineColor(k, v) {
+      if (currentUser?.role !== "patron") { showToast("Yalnızca patron değiştirebilir", "warn"); return; }
+      const comp = getCompany(); if (!comp) return;
+      if (!comp.settings) comp.settings = {};
+      if (!k) delete comp.settings.monthLineColors;
+      else if (/^#[0-9a-fA-F]{6}$/.test(v)) comp.settings.monthLineColors = { ...(comp.settings.monthLineColors || {}), [k]: v };
+      saveSettings();
+      renderMonthLineColorsCard();
+      try { if (currentPage === "month") renderMonthPage(); } catch (e) {}
+    }
     function renderDayRow(key, wd, record, worker, clickable = true) {
       const rec = normalizeRec(record);
       const today = todayKey();
@@ -26764,6 +26886,19 @@ service cloud.firestore {
       }
 
       const clickAttr = clickable ? `onclick="openDayPanel('${key}', '${worker.id}')"` : "";
+      let lineC = "";
+      try {
+        const mc = monthLineColors();
+        if (lt) { const act = (getSettings().leaveTypes || []).find(x => x.id === rec.leaveType); lineC = (act && act.color) || leaveColor; }
+        else if (isWeeklyOff) lineC = mc.weeklyOff;
+        else if (dayStatus?.status === "missing") lineC = mc.missing;
+        else if (dayStatus?.status === "short") lineC = mc.short;
+        else if (dayStatus?.status === "overtime") lineC = mc.overtime;
+        else if (dayStatus?.status === "open") lineC = mc.open;
+        else if (hours > 0 && !isFuture) lineC = mc.normal;
+        if (lineC && !/^#[0-9a-fA-F]{3,8}$|^rgba?\(/.test(lineC)) lineC = "";
+      } catch (e) {}
+      if (lineC) { rowClass += " dr-lined"; borderStyle += `--dr-c:${lineC};`; }
 
       return `<div class="${rowClass}" ${clickAttr} style="opacity:${isFuture ? 0.4 : 1};${borderStyle}">
     <div class="day-num">
@@ -28395,8 +28530,7 @@ service cloud.firestore {
           av.textContent = String(w.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
           av.style.background = c + "22"; av.style.color = c;
           av.className = "emp-avatar" + lpAvCls(w);
-          const pr = w.profile || {};
-          if (subEl && (pr.nickname || pr.bio || pr.phone)) subEl.textContent += [pr.nickname ? " · “" + pr.nickname + "”" : "", pr.phone ? " · ☎ " + pr.phone : "", pr.bio ? " · " + pr.bio : ""].join("");
+          lpEmpPhotoActs(w);
         }
         const icons = [["Temel", "👤"], ["Ücret", "💰"], ["İzin", "🌴"], ["Giriş", "🔐"], ["Avans", "💸"], ["İş kaydı", "📄"], ["menüsü", "🧭"], ["Patron Bildirim", "📣"], ["Bildirim", "🔔"], ["Yönetici", "🛡️"]];
         root.querySelectorAll(".emp-edit-section-hd").forEach(hd => {
@@ -33083,6 +33217,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     }
     let _leaveTypeDragId = null;
     function renderLeaveTypeList() {
+      try { renderMonthLineColorsCard(); } catch (e) {}
       const lts = getSettings().leaveTypes || [];
       const el = document.getElementById("leave-type-list");
       if (!el) return;
@@ -39926,6 +40061,81 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       localCacheSave();
       saveUserRecords(r.userId);
     }
+    function lpHlKey(h) { return h && h.reqId ? "r:" + h.reqId : "t:" + (h && h.start || "") + "-" + (h && h.end || ""); }
+    function lpHlFind(uid, dk, key) { return hourlyLeavesFor(uid, dk).find(h => lpHlKey(h) === key) || null; }
+    function lpHlMinutes(s, e) { try { const [a, b] = String(s).split(":").map(Number); const [c, d] = String(e).split(":").map(Number); return Math.max(0, c * 60 + d - a * 60 - b); } catch (x) { return 0; } }
+    function lpHlStrip(uid, dk, h) {
+      const recs = DB.records[uid] || {};
+      if (!recs[dk]) return;
+      const rec = normalizeRec(recs[dk]);
+      const list = (Array.isArray(rec.hourlyLeaves) ? rec.hourlyLeaves : []).filter(x => x && !(h.reqId ? x.reqId === h.reqId : (!x.reqId && x.start === h.start && x.end === h.end)));
+      DB.records[uid][dk] = { ...rec, hourlyLeaves: list };
+    }
+    function lpRefreshViews() { try { _refreshUIFromRemoteData(); } catch (e) { try { if (currentPage === "leaves") renderLeavesPage(); else if (currentPage === "requests") renderRequestsPage(); } catch (e2) {} } }
+    function openEditHourlyLeave(uid, dk, key) {
+      if (!canManageCompanyLeaves()) return;
+      const h = lpHlFind(uid, dk, key);
+      if (!h) { showToast("Saatlik izin bulunamadı", "warn"); return; }
+      const w = (DB.users || []).find(u => u.id === uid);
+      openModal("Saatlik izni düzenle", `
+        <div style="font-size:13px;color:var(--text2);margin-bottom:12px;"><b>${escHtml(w?.name || "Personel")}</b></div>
+        <div class="field"><label>Tarih</label><input type="date" id="hl-date" value="${escHtml(dk)}"/></div>
+        <div class="two-col gap-10">
+          <div class="field"><label>Başlangıç</label><input type="time" id="hl-start" value="${escHtml(h.start || "")}"/></div>
+          <div class="field"><label>Bitiş</label><input type="time" id="hl-end" value="${escHtml(h.end || "")}"/></div>
+        </div>`, () => saveHourlyLeaveEdit(uid, dk, key));
+    }
+    async function saveHourlyLeaveEdit(uid, dk, key) {
+      const h = lpHlFind(uid, dk, key);
+      if (!h) return true;
+      const nd = String(document.getElementById("hl-date")?.value || "").trim();
+      const ns = String(document.getElementById("hl-start")?.value || "").trim();
+      const ne = String(document.getElementById("hl-end")?.value || "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(nd) || !ns || !ne) { showToast("Tarih ve saatleri girin", "warn"); return false; }
+      if (lpHlMinutes(ns, ne) <= 0) { showToast("Bitiş saati başlangıçtan sonra olmalı", "warn"); return false; }
+      lpHlStrip(uid, dk, h);
+      if (!DB.records[uid]) DB.records[uid] = {};
+      const rec = normalizeRec(DB.records[uid][nd]);
+      const list = (Array.isArray(rec.hourlyLeaves) ? rec.hourlyLeaves : []).filter(x => !(h.reqId && x && x.reqId === h.reqId));
+      list.push({ reqId: h.reqId || "", start: ns, end: ne, leaveTypeId: h.leaveTypeId || "hourly", minutes: lpHlMinutes(ns, ne), editedAt: new Date().toISOString() });
+      DB.records[uid][nd] = { ...rec, hourlyLeaves: list };
+      if (h.reqId) {
+        const r = (DB.requests || []).find(x => x.id === h.reqId);
+        if (r) {
+          Object.assign(r, { startDate: nd, endDate: nd, startTime: ns, endTime: ne, editedAt: new Date().toISOString(), editedBy: currentUser?.id || "" });
+          try { await fsSetDoc("requests", r.id, { startDate: nd, endDate: nd, startTime: ns, endTime: ne, editedAt: r.editedAt, editedBy: r.editedBy }, { merge: true }); } catch (e) { console.warn("[saatlik izin] talep güncellenemedi", e); }
+        }
+      }
+      localCacheSave();
+      try { await saveUserRecords(uid); } catch (e) {}
+      showToast("Saatlik izin güncellendi ✓", "success");
+      lpRefreshViews();
+      return true;
+    }
+    async function deleteHourlyLeave(uid, dk, key) {
+      if (!canManageCompanyLeaves()) return;
+      const h = lpHlFind(uid, dk, key);
+      if (!h) return;
+      if (!confirm("Bu saatlik izin silinsin mi? Gün kaydından ve takvimden kalkar.")) return;
+      lpHlStrip(uid, dk, h);
+      if (h.reqId) {
+        const r = (DB.requests || []).find(x => x.id === h.reqId);
+        if (r) {
+          Object.assign(r, { status: "rejected", cancelled: true, cancelledAt: new Date().toISOString(), cancelledBy: currentUser?.id || "" });
+          try { await fsSetDoc("requests", r.id, { status: "rejected", cancelled: true, cancelledAt: r.cancelledAt, cancelledBy: r.cancelledBy }, { merge: true }); } catch (e) { console.warn("[saatlik izin] talep güncellenemedi", e); }
+        }
+      }
+      localCacheSave();
+      try { await saveUserRecords(uid); } catch (e) {}
+      try { updateReqNotifDot(); } catch (e) {}
+      showToast("Saatlik izin silindi", "success");
+      lpRefreshViews();
+    }
+    function lpHlActsHtml(uid, dk, h) {
+      if (!canManageCompanyLeaves()) return "";
+      const a = "'" + escHtml(uid) + "','" + escHtml(dk) + "','" + escHtml(lpHlKey(h)).replace(/'/g, "") + "'";
+      return `<div class="hl-acts"><button type="button" onclick="event.stopPropagation();openEditHourlyLeave(${a})">Düzenle</button><button type="button" class="danger" onclick="event.stopPropagation();deleteHourlyLeave(${a})">Sil</button></div>`;
+    }
     function hourlyLeavesInRange(uid, startKey, endKey) {
       const out = [];
       const keys = new Set(Object.keys(getUserRecords(uid) || {}));
@@ -39956,7 +40166,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         el.insertAdjacentHTML("beforeend", `<div class="lv-sub-hd">⏱ Saatlik izinler</div>` + rows.slice(0, 60).map(({ w, h }) => {
           const c = w.color || userAvatar(w.name || "P");
           const ini = String(w.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
-          return `<div class="leave-line"><div class="lv-av${lpAvCls(w)}" style="background:${c}22;color:${c};">${escHtml(ini)}</div><div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;color:var(--text);">${escHtml(isPat ? (w.name || "") : "Saatlik izin")}</div><div style="font-size:12px;color:var(--text3);margin-top:2px;">${escHtml(fmtDateTR(h.dateKey) || h.dateKey)} · ${escHtml(h.start || "")}–${escHtml(h.end || "")}</div></div><div class="leave-daypill">${escHtml(hourlyLeaveDurationText(h.start, h.end))}</div></div>`;
+          return `<div class="leave-line"><div class="lv-av${lpAvCls(w)}" style="background:${c}22;color:${c};">${escHtml(ini)}</div><div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;color:var(--text);">${escHtml(isPat ? (w.name || "") : "Saatlik izin")}</div><div style="font-size:12px;color:var(--text3);margin-top:2px;">${escHtml(fmtDateTR(h.dateKey) || h.dateKey)} · ${escHtml(h.start || "")}–${escHtml(h.end || "")}</div>${lpHlActsHtml(w.id, h.dateKey, h)}</div><div class="leave-daypill">${escHtml(hourlyLeaveDurationText(h.start, h.end))}</div></div>`;
         }).join(""));
       } catch (e) { console.warn("hourly leaves list", e); }
     }
@@ -40763,6 +40973,9 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           const helpBtns = (r.type === "help_visit" && r.status === "approved" && canEditHelpVisits())
             ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openEditHelpVisitModal('${r.id}')">Düzenle</button>
           <button type="button" class="btn btn-danger btn-sm" onclick="cancelHelpVisit('${r.id}')">İptal et</button>`
+            : (r.type === "leave" && r.isHourlyLeave && r.status === "approved" && canManageCompanyLeaves())
+            ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openEditHourlyLeave('${escHtml(r.userId)}','${escHtml(r.startDate)}','r:${escHtml(r.id)}')">Düzenle</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="deleteHourlyLeave('${escHtml(r.userId)}','${escHtml(r.startDate)}','r:${escHtml(r.id)}')">İptal et</button>`
             : "";
           actionBtns = `
         <div class="req-actions">
@@ -40920,6 +41133,9 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       localCacheSave();
       try { await fsDeleteDoc("requests", rid); } catch (e) { console.warn(e); }
       if (delReq && delReq.type === "help_visit") { try { await syncHelpVisitPerf(delReq, true); } catch (e) {} }
+      if (delReq && delReq.type === "leave" && delReq.isHourlyLeave && delReq.userId && delReq.startDate) {
+        try { lpHlStrip(delReq.userId, delReq.startDate, { reqId: delReq.id }); localCacheSave(); await saveUserRecords(delReq.userId); } catch (e) {}
+      }
       updateReqNotifDot();
       renderRequestsPage();
       showToast("Talep silindi");
@@ -52712,6 +52928,67 @@ html[data-anim="on"] .pf-meter i { animation: lpBarGrow .8s cubic-bezier(.2,.7,.
 .pf-help-acts { display: flex; gap: 12px; margin-top: 4px; }
 .pf-help-acts button { background: none; border: 0; padding: 2px 0; font-size: 11px; font-weight: 700; color: var(--accent); cursor: pointer; }
 .pf-help-acts button.danger { color: var(--red); }
+/* ═══ 1.1.36 ═══ */
+.hl-acts { display: flex; gap: 14px; margin-top: 6px; }
+.hl-acts button { background: none; border: 0; padding: 0; font-size: 12px; font-weight: 700; color: var(--accent); cursor: pointer; }
+.hl-acts button.danger { color: var(--red); }
+/* Personel Düzenle: geniş, normal boy */
+#page-employee-edit .emp-edit-page { max-width: 960px !important; width: 100% !important; margin: 0 auto !important; padding: 4px 4px 24px !important; box-sizing: border-box; }
+#page-employee-edit .emp-edit-page-hd { padding-bottom: 14px !important; margin-bottom: 4px !important; }
+#app-screen#app-screen #page-employee-edit .emp-edit-section-hd { padding: 12px 0 !important; min-height: 48px; font-size: 14px !important; }
+#app-screen#app-screen #page-employee-edit .emp-edit-section:not(.collapsed) { padding-bottom: 16px !important; }
+#page-employee-edit .field { margin-bottom: 12px !important; }
+#page-employee-edit .field > label { margin-bottom: 6px !important; font-size: 12px; }
+#page-employee-edit :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]), select) { min-height: 40px !important; height: 40px; padding: 8px 12px !important; font-size: 14px !important; border-radius: 10px !important; }
+#page-employee-edit textarea { min-height: 72px !important; padding: 8px 12px !important; font-size: 14px !important; border-radius: 10px !important; }
+#page-employee-edit .emp-edit-grid-2 { gap: 10px 20px !important; }
+#app-screen#app-screen #page-employee-edit .emp-tg-row { min-height: 44px; padding-top: 8px !important; padding-bottom: 8px !important; }
+#page-employee-edit .emp-sub-hd { margin-top: 14px !important; margin-bottom: 8px !important; }
+#page-employee-edit .emp-hint { margin: 4px 0 10px !important; }
+#page-employee-edit .btn { min-height: 0; }
+#page-employee-edit .emp-edit-actions .btn { min-height: 40px !important; height: 40px; min-width: 110px; font-size: 14px !important; padding: 0 18px !important; }
+#page-employee-edit .stn-card { margin-top: 18px; }
+@media (min-width: 900px) {
+  #app-screen#app-screen #page-employee-edit .emp-tg-grid { grid-template-columns: 1fr 1fr !important; column-gap: 28px !important; }
+  #app-screen#app-screen #page-employee-edit .emp-edit-section:not(.collapsed) { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 20px; align-items: start; }
+  #app-screen#app-screen #page-employee-edit .emp-edit-section:not(.collapsed) > :not(.field) { grid-column: 1 / -1; }
+  #app-screen#app-screen #page-employee-edit .emp-edit-section:not(.collapsed) > .field:has(textarea, .emp-tg-grid, .emp-edit-grid-2, [class*="color"], .wsp-switch) { grid-column: 1 / -1; }
+}
+.emp-photo-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+/* Ay görünümü: çerçevesiz satırlar, durum renginde parlayan ara çizgi */
+#app-screen#app-screen #month-days .day-row {
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; margin: 0 !important;
+  border-bottom: 1px solid var(--dr-c, var(--lp-hair, rgba(128,128,128,.18))) !important;
+  box-shadow: none !important;
+}
+#app-screen#app-screen #month-days .day-row.dr-lined { box-shadow: 0 5px 8px -6px var(--dr-c) !important; }
+#app-screen#app-screen #month-days .day-row.leave-framed { border-width: 0 0 1px 0 !important; }
+#app-screen#app-screen #month-days .day-row:hover { background: var(--lp-hover, rgba(128,128,128,.06)) !important; }
+#app-screen#app-screen #month-days .day-row.today .day-num-n { color: var(--accent) !important; }
+#app-screen#app-screen #month-days .day-divider { background: var(--lp-hair, rgba(128,128,128,.18)) !important; }
+#month-days { border-top: 1px solid var(--lp-hair, rgba(128,128,128,.18)); }
+.mlc-hint { font-size: 12px; color: var(--text3); line-height: 1.5; margin-bottom: 6px; }
+.mlc-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--lp-hair); cursor: pointer; }
+.mlc-sw { width: 26px; height: 0; border-top: 2px solid var(--c); box-shadow: 0 0 8px 1px var(--c); flex-shrink: 0; }
+.mlc-t { flex: 1; min-width: 0; font-size: 13px; color: var(--text); }
+.mlc-t small { display: block; font-size: 11.5px; color: var(--text3); margin-top: 2px; }
+.mlc-row input[type="color"] { width: 36px; height: 28px; border: 0; padding: 0; background: none; cursor: pointer; }
+.mlc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; font-size: 11.5px; color: var(--text3); flex-wrap: wrap; }
+/* Duyuru: ana ekranda */
+.ann-home-tag { font-size: 10.5px; font-weight: 700; color: var(--text3); margin-left: 8px; }
+.ann-home-pop { position: fixed; inset: 0; z-index: 9500; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; padding: 16px 12px calc(16px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 700px) { .ann-home-pop { align-items: center; } }
+.ann-home-pop .ahp-card { width: 100%; max-width: 480px; max-height: 80vh; overflow-y: auto; background: var(--bg2); color: var(--text); border-radius: 18px; padding: 18px 18px 14px; box-shadow: 0 18px 50px rgba(0,0,0,.45); border-top: 3px solid var(--accent); }
+.ahp-k { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.ahp-k span { color: var(--text3); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.ahp-t { font-size: 18px; font-weight: 800; margin: 8px 0 6px; }
+.ahp-x { font-size: 14px; line-height: 1.55; color: var(--text2); white-space: pre-wrap; }
+.ahp-f { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--lp-hair); }
+.ahp-more { font-size: 12px; color: var(--text3); }
+html:not([data-anim="off"]) .ann-home-pop { animation: lpFade .2s ease both; }
+html:not([data-anim="off"]) .ann-home-pop .ahp-card { animation: lpSheetUp .3s cubic-bezier(.2,.7,.2,1) both; }
+.ann-home-pop.out { opacity: 0; transition: opacity .18s; }
+#shift-ctx-menu { overscroll-behavior: contain; }
 </style>
 </body>
 

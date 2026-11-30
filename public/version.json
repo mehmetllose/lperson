@@ -4,8 +4,8 @@
     "notes":  "## Herkes\n- Profilim: fotoğraf, takma ad, telefon ve kısa tanıtım.\n- Profil fotoğrafları listelerde görünür.\n- Piksel ve Retro yazı tiplerinde düzen bozulmaz.\n- Güncelle düğmesi düzeltildi.\n\n## Patron\n- Konum QR kodlarında ad, şube, konum ve vardiyalar görünür.\n- Görevler sayfası sadeleşti.\n- Puan kurallarında kaydet çubuğu düzeltildi.\n",
     "publishedAt":  "2026-11-30T19:07:12.4873696Z",
     "minNativeCode":  134,
-    "webVersion":  "1.1.35",
-    "webNotes":  "## Herkes\n- Profilim: fotoğraf, takma ad, telefon ve kısa tanıtım.\n- Profil fotoğrafları listelerde görünür.\n- Piksel ve Retro yazı tiplerinde düzen bozulmaz.\n- Güncelle düğmesi düzeltildi.\n\n## Patron\n- Konum QR kodlarında ad, şube, konum ve vardiyalar görünür.\n- Görevler sayfası sadeleşti.\n- Puan kurallarında kaydet çubuğu düzeltildi.\n",
+    "webVersion":  "1.1.36",
+    "webNotes":  "## Herkes\n- Profilde yalnızca fotoğraf kaldı.\n- Duyurular uygulama açılınca ana ekranda görünür.\n\n## Patron\n- Onaylı saatlik izinler düzenlenip silinebilir.\n- Personel Düzenle daha geniş ve sade.\n- Personel fotoğrafını patron da koyabilir.\n- Vardiya Planı menüsü ekran dışına taşmıyor.\n- Ay görünümü çerçevesiz; günler renkli çizgiyle ayrılır.\n- Ay görünümü çizgi renkleri Ayarlar\u0027dan seçilebilir.\n",
     "webManifest":  "https://lperson.web.app/ota/manifest.json",
-    "webPublishedAt":  "2026-11-30T18:58:51.2916392Z"
+    "webPublishedAt":  "2026-11-30T20:09:04.5812082Z"
 }
