@@ -10316,7 +10316,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.36"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.37"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -10334,6 +10334,10 @@
       localCacheSave();
       try { await fsSetDoc("users", u.id, { appVersion: APP_VERSION, appVersionSeenAt: now }, { merge: true }); }
       catch (e) { console.warn("Uygulama sürüm bilgisi kaydedilemedi:", e.message); }
+      try {
+        let nv = ""; try { nv = (window.AndroidUpdater && AndroidUpdater.getVersionName && AndroidUpdater.getVersionName()) || ""; } catch (e) {}
+        if (nv) await fsSetDoc("users", u.id, { appNative: String(nv), appWeb: APP_WEB_VERSION }, { merge: true });
+      } catch (e) {}
     }
     const LP_BOOT_HASH = String(location.hash || "").replace(/^#/, "");
     function syncAppVersionLabels() {
@@ -12876,7 +12880,7 @@
     function preferHostingApkUrl(url, ver) {
       const u = String(url || "");
       const v = String(ver || "").replace(/^v/i, "");
-      if (/lperson\.web\.app\/lperson-latest\.apk/i.test(u)) return u;
+      if (/lperson\.web\.app\/lperson-latest\.apk/i.test(u)) return "https://lperson.web.app/lperson-latest.apk?v=" + encodeURIComponent(v || "x") + "&t=" + Date.now();
       if (v) return "https://lperson.web.app/lperson-latest.apk?v=" + encodeURIComponent(v) + "&t=" + Date.now();
       return u || ("https://lperson.web.app/lperson-latest.apk?t=" + Date.now());
     }
@@ -12938,7 +12942,9 @@
         appUpdateStatus("v" + wv + " mevcut.");
         try { syncAppUpdateCardGo(); } catch (e) {}
         try { syncStaffForceUpdateUi(); } catch (e) {}
+        const otaFails = lpUpdFailedCount("ct_ota_try", wv, APP_WEB_VERSION);
         if (manual) startAppUpdateDownload();
+        else if (otaFails >= 2 && !ptr) return true;
         else if (ptr || localStorage.getItem("ct_app_update_skip") !== wv) showAppUpdateBar(wv, APP_WEB_VERSION, _appUpdatePending.notes, "", { ptr });
         return true;
       } catch (e) { console.warn("web ota", e); return false; }
@@ -12953,7 +12959,14 @@
         if (ok) {
           try { localStorage.setItem("ct_ota_done", String(msg || p.latest)); } catch (e) {}
           try { clearAppUpdatePendingCache(); } catch (e) {}
-          try { if (window.onAppUpdateProgress) window.onAppUpdateProgress(100); } catch (e) {}
+          try { stopUpdateProgressSmooth(); _qrUpdateDownloading = false; _qrUpdatePct = -1; } catch (e) {}
+          try {
+            appUpdateStatus("Güncellendi, yeniden açılıyor…");
+            const go = document.getElementById("app-update-go"); if (go) { go.disabled = true; go.textContent = "Yeniden açılıyor…"; go.onclick = null; }
+            const bar = document.getElementById("app-update-bar"); if (bar) bar.style.width = "100%";
+            const lbl = document.getElementById("app-update-progress-text"); if (lbl) lbl.textContent = "Güncellendi, yeniden açılıyor…";
+          } catch (e) {}
+          setTimeout(() => { try { location.reload(); } catch (e) {} }, 4000);
         } else {
           try { _qrUpdateDownloading = false; _qrUpdatePct = -1; } catch (e) {}
           try { p.failed = true; } catch (e) {}
@@ -12972,8 +12985,32 @@
         if (d) { localStorage.removeItem("ct_ota_done"); showToast("Uygulama güncellendi ✓ v" + APP_WEB_VERSION); }
       } catch (e) {}
     }, 2500);
+    /** Güncelleme denemesi sayacı: aynı sürüm kurulamadıysa döngüye girme. */
+    function lpUpdTryGet(key) { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { return null; } }
+    function lpUpdTryNote(key, v, from) {
+      try {
+        const o = lpUpdTryGet(key);
+        const n = o && o.v === v && o.from === from ? (o.n || 0) + 1 : 1;
+        localStorage.setItem(key, JSON.stringify({ v, from, n, t: Date.now() }));
+      } catch (e) {}
+    }
+    /** Bu sürüm için daha önce kaç kez denenip kurulamadı (yüklü sürüm aynı kaldıysa). */
+    function lpUpdFailedCount(key, v, cur) {
+      const o = lpUpdTryGet(key);
+      if (!o || !o.v) return 0;
+      if (appUpdateCmp(cur, o.v) >= 0 || o.v !== v) { try { localStorage.removeItem(key); } catch (e) {} return 0; }
+      return o.from === cur ? (o.n || 0) : 0;
+    }
+    function lpApkFailBar(latest) {
+      let bar = document.getElementById("app-update-slim");
+      if (!bar) { bar = document.createElement("div"); bar.id = "app-update-slim"; document.body.appendChild(bar); }
+      bar.innerHTML = `<span style="flex:1;min-width:0;">v${escHtml(latest)} kurulamadı. Tarayıcıdan indirip kur.</span>
+        <button type="button" class="btn btn-primary btn-sm" onclick="hideAppUpdateBar();openAppUpdateInBrowser()">İndir</button>
+        <button type="button" class="app-update-slim-x" aria-label="Kapat" onclick="appUpdateBarClose()">×</button>`;
+    }
     function startAppUpdateDownload() {
-      if (_appUpdatePending && _appUpdatePending.kind === "web") { startWebOtaUpdate(); return; }
+      if (_appUpdatePending && _appUpdatePending.kind === "web") { lpUpdTryNote("ct_ota_try", String(_appUpdatePending.latest || ""), APP_WEB_VERSION); startWebOtaUpdate(); return; }
+      try { if (_appUpdatePending?.latest) lpUpdTryNote("ct_apk_try", String(_appUpdatePending.latest), staffInstalledAppVersion()); } catch (e) {}
       const raw = _appUpdatePending?.url;
       if (!raw) { showToast("Güncelleme adresi yok", "warn"); return; }
       const url = preferHostingApkUrl(raw, _appUpdatePending?.latest);
@@ -12998,7 +13035,8 @@
     function initAppUpdateCard() {
       if (!window.AndroidUpdater) return;
       const card = document.getElementById("app-update-card"); if (card) card.style.display = "";
-      const cur = document.getElementById("app-update-current"); if (cur) cur.textContent = AndroidUpdater.getVersionName() || "-";
+      const cur = document.getElementById("app-update-current");
+      if (cur) { const nv = AndroidUpdater.getVersionName() || "-"; cur.textContent = appUpdateCmp(APP_WEB_VERSION, nv) > 0 ? (APP_WEB_VERSION + " (APK " + nv + ")") : nv; }
       try { renderAppUpdateLast(); } catch (e) {}
       try { syncAppUpdateCardGo(); } catch (e) {}
     }
@@ -13076,14 +13114,15 @@
         localStorage.setItem("ct_app_update_checked", String(Date.now()));
         const latest = r.latest;
         if (!latest || appUpdateCmp(latest, installed) <= 0) {
+          try { localStorage.removeItem("ct_apk_try"); } catch (e) {}
           if (maybeOfferWebOta(r, manual, ptr)) return;
           clearAppUpdatePendingCache();
           _qrUpdateDownloading = false;
           _qrUpdatePct = -1;
           try { syncStaffForceUpdateUi(); } catch (e) {}
           try { syncAppUpdateCardGo(); } catch (e) {}
-          appUpdateSetLast("g\u00fcncel (v" + installed + ")");
-          if (manual) { appUpdateStatus("Uygulama g\u00fcncel (v" + installed + ")."); showToast("Uygulama g\u00fcncel \u2705"); }
+          appUpdateSetLast("g\u00fcncel (v" + APP_VERSION + ")");
+          if (manual) { appUpdateStatus("Uygulama g\u00fcncel (v" + APP_VERSION + ")."); showToast("Uygulama g\u00fcncel \u2705"); }
           return;
         }
         const notes = r.notes.slice(0, 1200);
@@ -13105,9 +13144,18 @@
           }
           return;
         }
+        const apkFails = lpUpdFailedCount("ct_apk_try", latest, installed);
         if (manual) {
           openAppUpdatePanel(latest, installed, notes, url);
           startAppUpdateDownload();
+        } else if (apkFails >= 3) {
+          return;
+        } else if (apkFails >= 1) {
+          try {
+            const sn = JSON.parse(localStorage.getItem("ct_app_update_snooze") || "null");
+            if (!ptr && sn && sn.v === latest && Date.now() < sn.until) return;
+          } catch (e) {}
+          lpApkFailBar(latest);
         } else {
           showAppUpdateBar(latest, installed, notes, url, { ptr });
           try { syncStaffForceUpdateUi(); } catch (e) {}
