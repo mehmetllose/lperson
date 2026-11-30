@@ -9796,6 +9796,11 @@
             <div id="patron-settings-branch-banner" style="display:none;font-size:12px;color:var(--text2);line-height:1.5;margin-bottom:14px;padding:12px 14px;background:rgba(245,166,35,0.08);border:1px solid rgba(245,166,35,0.28);border-radius:12px;"></div>
 
             <div class="settings-masonry">
+            <!-- Profilim (1.1.35) -->
+            <div class="card" id="my-profile-card">
+              <div class="card-title">👤 Profilim</div>
+              <div id="my-profile-root"></div>
+            </div>
             <!-- Uygulama Güncellemesi (yalnızca Android uygulaması) -->
             <div class="card" id="app-update-card" style="display:none;">
               <div class="card-title">⬆️ Uygulama Güncellemesi</div>
@@ -10306,7 +10311,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.34"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.35"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -12620,7 +12625,7 @@
       return true;
     }
     function openAppUpdatePanel(latest, installed, notes, url) {
-      _appUpdatePending = { latest, url };
+      _appUpdatePending = (_appUpdatePending && _appUpdatePending.kind === "web" && String(_appUpdatePending.latest) === String(latest)) ? _appUpdatePending : { latest, url };
       const notesBody = notes ? whatsNewNotesHtml(notes) : "";
       const notesHtml = notesBody ? `<div style="font-size:12px;font-weight:700;color:var(--text2);margin:12px 0 6px;">Yenilikler</div>
         <div style="font-size:12px;color:var(--text);line-height:1.55;background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:10px 12px;max-height:180px;overflow:auto;">${notesBody}</div>` : "";
@@ -20694,7 +20699,7 @@ service cloud.firestore {
           const c = w.color || userAvatar(w.name || "P");
           const ini = String(w.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
           return `<div class="tdy-row" role="button" tabindex="0" onclick="todayLivePick('${escHtml(w.id)}')">
-            <div class="tdy-av" style="background:${c}22;color:${c};">${escHtml(ini)}${(st.kind === "in" || st.kind === "in_late" || st.kind === "ot") ? '<i class="tdy-live"></i>' : ""}</div>
+            <div class="tdy-av${lpAvCls(w)}" style="background:${c}22;color:${c};">${escHtml(ini)}${(st.kind === "in" || st.kind === "in_late" || st.kind === "ot") ? '<i class="tdy-live"></i>' : ""}</div>
             <div class="tdy-main"><div class="tdy-name">${escHtml(w.name || "")}</div><div class="tdy-sub">${escHtml(st.sub || "")}</div></div>
             <div class="tdy-tag" style="color:${st.kind === "in_late" ? "#fbbf24" : col};">${escHtml(st.label)}</div>
           </div>`;
@@ -20933,7 +20938,7 @@ service cloud.firestore {
       const staff = annRecipients();
       const read = staff.filter(u => u.annRead && u.annRead[id]).sort((x, y) => String(x.annRead[id]).localeCompare(String(y.annRead[id])));
       const unread = staff.filter(u => !(u.annRead && u.annRead[id]));
-      const row = (u, sub) => `<div class="ann-rc-row"><div class="lv-av" style="background:${(u.color || userAvatar(u.name || "P"))}22;color:${u.color || userAvatar(u.name || "P")}">${escHtml(String(u.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase())}</div><div style="flex:1;min-width:0;"><b>${escHtml(u.name || "")}</b><small>${sub}</small></div></div>`;
+      const row = (u, sub) => `<div class="ann-rc-row"><div class="lv-av${lpAvCls(u)}" style="background:${(u.color || userAvatar(u.name || "P"))}22;color:${u.color || userAvatar(u.name || "P")}">${escHtml(String(u.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase())}</div><div style="flex:1;min-width:0;"><b>${escHtml(u.name || "")}</b><small>${sub}</small></div></div>`;
       openModal("Okundu bilgisi", `<div class="ann-rc-h">✅ Okuyanlar (${read.length})</div>${read.map(u => row(u, escHtml(annWhen(u.annRead[id])))).join("") || '<div class="ann-empty">Henüz kimse okumadı.</div>'}
         <div class="ann-rc-h" style="margin-top:14px;">⏳ Okumayanlar (${unread.length})</div>${unread.map(u => row(u, "Okumadı")).join("") || '<div class="ann-empty">Herkes okudu 🎉</div>'}`, () => true);
       try { const ft = document.querySelector("#modal-container .modal-footer"); if (ft) { ft.querySelector(".btn-secondary")?.remove(); const b = ft.querySelector(".btn-primary"); if (b) b.textContent = "Tamam"; } } catch (e) {}
@@ -20979,8 +20984,119 @@ service cloud.firestore {
         });
       } catch (e) {}
     }
+    /* ═══ Profil fotoğrafı: baş harf avatarlarının yerine ═══ */
+    const _lpAvRules = {};
+    function lpAvCls(u) {
+      try {
+        if (!u || !u.photoUrl || !/^(data:image\/(jpeg|png|webp);base64,|https:\/\/)/.test(u.photoUrl)) return "";
+        const k = "lpav-" + String(u.id || "").replace(/[^A-Za-z0-9_-]/g, "_");
+        if (_lpAvRules[k] !== u.photoUrl) {
+          _lpAvRules[k] = u.photoUrl;
+          let st = document.getElementById("lp-av-css");
+          if (!st) { st = document.createElement("style"); st.id = "lp-av-css"; document.head.appendChild(st); }
+          st.textContent = Object.keys(_lpAvRules).map(c => "." + c + "{background-image:url(\"" + String(_lpAvRules[c]).replace(/["\\\n]/g, "") + "\") !important;}").join("\n");
+        }
+        return " lp-ph " + k;
+      } catch (e) { return ""; }
+    }
+    function lpApplyNavAvatar() {
+      try {
+        const el = document.getElementById("nav-user-avatar"); if (!el || !currentUser) return;
+        const me = (DB.users || []).find(x => x.id === currentUser.id) || currentUser;
+        el.className = el.className.split(" ").filter(c => c && c !== "lp-ph" && !/^lpav-/.test(c)).join(" ");
+        const c = lpAvCls(me).trim(); if (c) c.split(" ").forEach(x => el.classList.add(x));
+      } catch (e) {}
+    }
+    function lpResizeImage(file, size) {
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onerror = () => reject(new Error("Dosya okunamadı"));
+        fr.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error("Görsel açılamadı"));
+          img.onload = () => {
+            const s = Math.min(img.naturalWidth, img.naturalHeight);
+            const sx = (img.naturalWidth - s) / 2, sy = (img.naturalHeight - s) / 2;
+            const cv = document.createElement("canvas"); cv.width = size; cv.height = size;
+            const ctx = cv.getContext("2d"); ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
+            let q = 0.85, out = cv.toDataURL("image/jpeg", q);
+            while (out.length > 60000 && q > 0.45) { q -= 0.1; out = cv.toDataURL("image/jpeg", q); }
+            resolve(out);
+          };
+          img.src = fr.result;
+        };
+        fr.readAsDataURL(file);
+      });
+    }
+    let _myProfileDraftPhoto = null;
+    function renderMyProfileCard() {
+      const root = document.getElementById("my-profile-root"); if (!root || !currentUser) return;
+      const me = (DB.users || []).find(x => x.id === currentUser.id) || currentUser;
+      const p = me.profile || {};
+      const photo = _myProfileDraftPhoto != null ? _myProfileDraftPhoto : (me.photoUrl || "");
+      const c = me.color || userAvatar(me.name || "P");
+      const ini = String(me.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
+      root.innerHTML = `<div class="mp-top">
+          <div class="mp-av" style="background:${c}22;color:${c};${photo ? "background-image:url('" + photo.replace(/'/g, "") + "');" : ""}">${photo ? "" : escHtml(ini)}</div>
+          <div class="mp-top-t"><b>${escHtml(me.name || "")}</b><small>${escHtml(p.nickname ? "“" + p.nickname + "”" : "Takma ad yok")}</small>
+            <div class="mp-ph-acts"><label class="btn btn-secondary btn-sm mp-file">📷 Fotoğraf seç<input type="file" accept="image/*" onchange="onMyProfilePhoto(this)"/></label>${photo ? '<button type="button" class="btn btn-secondary btn-sm" onclick="_myProfileDraftPhoto=\'\';renderMyProfileCard()">Kaldır</button>' : ""}</div>
+          </div>
+        </div>
+        <div class="field"><label>Görünen ad / takma ad</label><input id="mp-nick" maxlength="30" placeholder="örn. Ali Usta" value="${escHtml(p.nickname || "")}"/></div>
+        <div class="field"><label>Telefon (isteğe bağlı)</label><input id="mp-phone" type="tel" maxlength="20" placeholder="05xx xxx xx xx" value="${escHtml(p.phone || "")}"/></div>
+        <div class="field"><label>Kısa tanıtım</label><textarea id="mp-bio" rows="3" maxlength="160" placeholder="Kendinden kısaca bahset (en fazla 160 karakter)">${escHtml(p.bio || "")}</textarea></div>
+        <div class="mp-foot"><span class="mp-note">Fotoğraf 256×256 boyutuna küçültülür. Profilini şirketindeki yöneticiler görür.</span><button type="button" class="btn btn-primary btn-sm" id="mp-save" onclick="saveMyProfile()">Profili kaydet</button></div>`;
+    }
+    async function onMyProfilePhoto(inp) {
+      const f = inp && inp.files && inp.files[0]; if (!f) return;
+      if (!/^image\//.test(f.type || "")) { showToast("Lütfen bir görsel seçin", "warn"); return; }
+      try { _myProfileDraftPhoto = await lpResizeImage(f, 256); renderMyProfileCard(); showToast("Fotoğraf hazır, «Profili kaydet»e basın"); }
+      catch (e) { showToast(e.message || "Fotoğraf işlenemedi", "err"); }
+    }
+    async function saveMyProfile() {
+      if (!currentUser) return;
+      const btn = document.getElementById("mp-save"); if (btn) { btn.disabled = true; btn.textContent = "Kaydediliyor…"; }
+      const me = (DB.users || []).find(x => x.id === currentUser.id) || currentUser;
+      const profile = {
+        nickname: String(document.getElementById("mp-nick")?.value || "").trim().slice(0, 30),
+        phone: String(document.getElementById("mp-phone")?.value || "").trim().slice(0, 20),
+        bio: String(document.getElementById("mp-bio")?.value || "").trim().slice(0, 160),
+      };
+      const upd = { profile, profileUpdatedAt: new Date().toISOString() };
+      let where = "";
+      if (_myProfileDraftPhoto != null) {
+        if (!_myProfileDraftPhoto) { upd.photoUrl = ""; upd.photoStorage = false; }
+        else {
+          let url = "";
+          try {
+            if (typeof firebase !== "undefined" && firebase.storage && currentUser.companyId) {
+              const ref = firebase.storage().ref("companies/" + currentUser.companyId + "/avatars/" + currentUser.id + ".jpg");
+              await ref.putString(_myProfileDraftPhoto, "data_url", { contentType: "image/jpeg", cacheControl: "public,max-age=86400" });
+              url = await ref.getDownloadURL();
+              where = "storage";
+            }
+          } catch (e) { console.warn("[profil] Storage yüklenemedi, belgeye gömülüyor", e && e.code); }
+          if (!url) { url = _myProfileDraftPhoto; where = "doc"; }
+          upd.photoUrl = url; upd.photoStorage = where === "storage";
+        }
+      }
+      try {
+        await fsSetDoc("users", currentUser.id, upd, { merge: true });
+        Object.assign(me, upd); if (me !== currentUser) Object.assign(currentUser, upd);
+        try { localCacheSave(); } catch (e) {}
+        _myProfileDraftPhoto = null;
+        showToast("Profil kaydedildi ✓", "success");
+        lpApplyNavAvatar();
+      } catch (e) {
+        console.warn("[profil] kaydedilemedi", e);
+        showToast("Profil kaydedilemedi (izin yok veya bağlantı sorunu)", "err");
+      }
+      renderMyProfileCard();
+    }
     function launchApp() {
       setTimeout(() => { try { syncAnnDot(); } catch (e) {} }, 4000);
+      setTimeout(() => { try { lpApplyNavAvatar(); } catch (e) {} }, 1500);
       setTimeout(syncSidebarHeadHeight, 600);
       try { applyAnimLevel(); } catch (e) {}
       setTimeout(() => { try { syncOfflineScanPill(); void lpFlushOfflineScans(); } catch (e) {} }, 3000);
@@ -21086,6 +21202,7 @@ service cloud.firestore {
         avatarEl.style.background = col+"22";
         avatarEl.style.color = col;
         avatarEl.style.border = "1px solid "+col+"44";
+        try { lpApplyNavAvatar(); } catch (e) {}
       }
       resetStandardNavVisibility(isPatron);
       if (!isPatron && !isPlatformAdmin) applyCalisanNavVisibility();
@@ -23899,7 +24016,7 @@ service cloud.firestore {
             const typeLabel = r.type === "adv" ? "Avans" : r.type === "leave" ? "İzin" : r.type === "help_visit" ? "Yardım" : r.type === "shift_swap" ? "Takas" : r.type === "overtime" ? "Mesai" : "Saat";
             const val = r.type === "adv" ? fmtMoney(r.amount) : r.type === "leave" ? `${r.startDate || "—"} → ${r.endDate || "—"}` : ((r.hours || "") + "s");
             return `<div class="pdb-req-row">
-              <div class="pdb-req-av" style="background:${col}22;color:${col};">${init}</div>
+              <div class="pdb-req-av${lpAvCls(worker)}" style="background:${col}22;color:${col};">${init}</div>
               <div class="pdb-req-body">
                 <div class="pdb-req-name">${escHtml(worker?.name||"Bilinmiyor")}</div>
                 <div class="pdb-req-meta">${typeLabel}${r.date ? " · " + escHtml(String(r.date)) : ""}</div>
@@ -24817,7 +24934,7 @@ service cloud.firestore {
         return `<tr>
           <td style="padding:8px 10px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);position:sticky;left:0;background:var(--bg2);z-index:2;min-width:148px;max-width:220px;">
             <div style="display:flex;align-items:center;gap:8px;">
-              <div class="splan-avatar" style="width:30px;height:30px;border-radius:50%;background:${col}22;color:${col};font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${init}</div>
+              <div class="splan-avatar${lpAvCls(w)}" style="width:30px;height:30px;border-radius:50%;background:${col}22;color:${col};font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${init}</div>
               <div style="min-width:0;flex:1;">
                 <div class="splan-worker-name">${escHtml(w.name)}</div>
               </div>
@@ -25447,7 +25564,7 @@ service cloud.firestore {
         menuItems.push(`<div class="splan-tpl-empty">Kayıtlı vardiya yok. Saatleri aşağıdan elle girebilirsiniz.</div>`);
       }
 
-      const readyRoutes = typeof getReadyRoutes === "function" ? getReadyRoutes() : [];
+      const readyRoutes = (typeof LP_TASK_ROUTES_OFF !== "undefined" && LP_TASK_ROUTES_OFF) ? [] : (typeof getReadyRoutes === "function" ? getReadyRoutes() : []);
       if (readyRoutes.length) {
         menuItems.push(`<div class="splan-tpl-head">Hazır rota</div>`);
         const routeChips = readyRoutes.map(r => `<button type="button" class="splan-tpl-chip" onclick="event.stopPropagation();applyReadyRouteToTargets('${escHtml(r.id)}');closeShiftCtxMenu();">
@@ -27546,7 +27663,7 @@ service cloud.firestore {
         const revealed = !!window._empDetailsReveal[w.id];
         const canSort = !pastRow && currentUser?.role === "patron";
         return `<div class="emp-row${pastRow ? " emp-past-row" : ""}${canSort ? " emp-sortable" : ""}" ${canSort ? `data-emp-id="${escHtml(w.id)}"` : ""}>
-      <div class="emp-avatar" style="background:${bg}22;color:${bg};border:1px solid ${bg}44;">${initials}</div>
+      <div class="emp-avatar${lpAvCls(w)}" style="background:${bg}22;color:${bg};border:1px solid ${bg}44;">${initials}</div>
       <div class="emp-info">
         <div class="emp-name">${escHtml(w.name)}${jt ? ` <span style="font-size:11px;font-weight:600;color:var(--accent);">· ${escHtml(jt)}</span>` : ""}${branchTag}</div>
         <div id="emp-details-${w.id}" class="emp-details-panel" style="display:${revealed ? "" : "none"};">
@@ -27577,7 +27694,7 @@ service cloud.firestore {
             const initials = (p.name || "P").split(" ").map(x => x[0]).join("").slice(0, 2).toUpperCase();
             const revealed = !!window._empDetailsReveal[p.id];
             return `<div class="emp-row" style="margin-bottom:8px;">
-              <div class="emp-avatar" style="background:${bg}22;color:${bg};border:1px solid ${bg}44;">${initials}</div>
+              <div class="emp-avatar${lpAvCls(p)}" style="background:${bg}22;color:${bg};border:1px solid ${bg}44;">${initials}</div>
               <div class="emp-info">
                 <div class="emp-name">${escHtml(p.name)} <span style="font-size:10px;color:var(--accent);">Patron</span></div>
                 <div id="emp-details-${p.id}" class="emp-details-panel" style="display:${revealed ? "" : "none"};">
@@ -28277,6 +28394,9 @@ service cloud.firestore {
           const c = w.color || userAvatar(w.name || "P");
           av.textContent = String(w.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
           av.style.background = c + "22"; av.style.color = c;
+          av.className = "emp-avatar" + lpAvCls(w);
+          const pr = w.profile || {};
+          if (subEl && (pr.nickname || pr.bio || pr.phone)) subEl.textContent += [pr.nickname ? " · “" + pr.nickname + "”" : "", pr.phone ? " · ☎ " + pr.phone : "", pr.bio ? " · " + pr.bio : ""].join("");
         }
         const icons = [["Temel", "👤"], ["Ücret", "💰"], ["İzin", "🌴"], ["Giriş", "🔐"], ["Avans", "💸"], ["İş kaydı", "📄"], ["menüsü", "🧭"], ["Patron Bildirim", "📣"], ["Bildirim", "🔔"], ["Yönetici", "🛡️"]];
         root.querySelectorAll(".emp-edit-section-hd").forEach(hd => {
@@ -29952,7 +30072,7 @@ service cloud.firestore {
       return `<div class="pf-detail">
         <button type="button" class="pf-back" onclick="perfOpenPerson('')">‹ Tüm personel</button>
         <div class="card pf-hero pfs-card">
-          <div class="pfs-who"><span class="pf-av" style="--c:${wc}">${escHtml(perfInitials(s.w.name))}</span><div><b>${escHtml(s.w.name)}</b><small>${escHtml(MONTH_NAMES[month] + " " + year)}${s.place ? " · " + s.place + ". sıra" : ""}</small></div></div>
+          <div class="pfs-who"><span class="pf-av${lpAvCls(s.w)}" style="--c:${wc}">${escHtml(perfInitials(s.w.name))}</span><div><b>${escHtml(s.w.name)}</b><small>${escHtml(MONTH_NAMES[month] + " " + year)}${s.place ? " · " + s.place + ". sıra" : ""}</small></div></div>
           ${perfScoreHeadHtml(s, "Ay puanı")}
           ${edit ? `<div class="pf-give-row">
             <button type="button" class="btn btn-primary pf-give-btn" onclick="openPerfGive('${perfEnc(s.w.id)}',1)">＋ Artı ver</button>
@@ -30017,7 +30137,7 @@ service cloud.firestore {
         const place = s.place || 0;
         html += `<button type="button" class="pf-card" onclick="perfOpenPerson('${perfEnc(s.w.id)}')">
           <span class="pf-place${place && place <= 3 ? " top" + place : ""}">${place || "—"}</span>
-          <span class="pf-av" style="--c:${wc}">${escHtml(perfInitials(s.w.name))}</span>
+          <span class="pf-av${lpAvCls(s.w)}" style="--c:${wc}">${escHtml(perfInitials(s.w.name))}</span>
           <span class="pf-mid">
             <span class="pf-name">${escHtml(s.w.name)}</span>
             <span class="pf-meta">${s.score == null ? "Bu ay kayıt yok" : escHtml(perfVerdict(s.score) + " · " + perfCameLine(s))}${tags}</span>
@@ -30781,7 +30901,7 @@ service cloud.firestore {
         const color = r.w.color || "#5b9cf6";
         const initials = r.w.name.split(" ").map(x => x[0]).join("").slice(0,2).toUpperCase();
         html += `<div class="cost-row">
-          <div class="emp-avatar" style="width:32px;height:32px;font-size:12px;background:${color}22;color:${color};border:1px solid ${color}44;flex-shrink:0;">${initials}</div>
+          <div class="emp-avatar${lpAvCls(r.w)}" style="width:32px;height:32px;font-size:12px;background:${color}22;color:${color};border:1px solid ${color}44;flex-shrink:0;">${initials}</div>
           <div style="flex:1;min-width:0;">
             <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
               <span style="font-size:13px;font-weight:600;">${escHtml(r.w.name)}</span>
@@ -32257,7 +32377,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         const workedDays = allDays.filter(({ key }) => calcDayHours(records[key]) > 0).length;
         return `<div class="emp-stat-card" onclick="goToWorkerMonth('${w.id}')">
       <div class="emp-stat-card-header">
-        <div class="emp-avatar" style="background:${bg}22;color:${bg};border:1px solid ${bg}44;">${initials}</div>
+        <div class="emp-avatar${lpAvCls(w)}" style="background:${bg}22;color:${bg};border:1px solid ${bg}44;">${initials}</div>
         <div style="flex:1;">
           <div style="font-weight:600;font-size:14px;">${escHtml(w.name)}</div>
           <div style="font-size:11px;color:var(--text3);">@${w.username} · ${cur}${getUserRate(w)}/s</div>
@@ -32611,6 +32731,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     function loadSettingsPage() {
       try { renderAnimSettings(); } catch (e) {}
       try { renderFontSettings(); } catch (e) {}
+      try { renderMyProfileCard(); } catch (e) {}
       if (currentUser?.role === "platformAdmin") {
         clearPasswordChangeFields();
         setTimeout(clearPasswordChangeFields, 0);
@@ -34323,8 +34444,11 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
             const used = tpls.filter(t => t.qrLocId === l.id).map(t => t.name || "Vardiya");
             return '<div class="qrl-row">'
               + '<div class="qrl-row-hd"><div class="qrl-ic">📍</div><div style="flex:1;min-width:0;"><div class="qrl-name">' + escHtml(l.name || "Konum") + '</div>'
+              + '<div class="qrl-sub">Şube: ' + escHtml(l.branchName || ((getBranchById(l.branchId || getEffectiveBranchId()) || {}).name) || comp.name || "Ana işyeri") + '</div>'
+              + '<div class="qrl-sub">' + (l.lat != null && l.lng != null ? '📍 ' + escHtml(qrlGeoText(l.lat, l.lng)) + ' · <a href="' + qrlMapUrl(l.lat, l.lng) + '" target="_blank" rel="noopener">Haritada aç</a>' : '📍 Konum eklenmedi') + '</div>'
+              + (l.addr ? '<div class="qrl-sub">' + escHtml(l.addr) + '</div>' : '')
               + '<div class="qrl-sub">' + (used.length ? "Vardiyalar: " + escHtml(used.join(", ")) : "Henüz vardiyaya atanmadı") + '</div></div>'
-              + '<button type="button" class="qrl-link" onclick="renameQrLocation(\'' + l.id + '\')">Ad</button><button type="button" class="qrl-link danger" onclick="deleteQrLocation(\'' + l.id + '\')">Sil</button></div>'
+              + '<button type="button" class="qrl-link" onclick="renameQrLocation(\'' + l.id + '\')">Düzenle</button><button type="button" class="qrl-link danger" onclick="deleteQrLocation(\'' + l.id + '\')">Sil</button></div>'
               + '<div class="qrl-codes">'
               + '<div><canvas class="qr-loc-canvas" data-loc="' + l.id + '" data-dir="in" width="200" height="200"></canvas><span>Giriş</span></div>'
               + '<div><canvas class="qr-loc-canvas" data-loc="' + l.id + '" data-dir="out" width="200" height="200"></canvas><span>Çıkış</span></div>'
@@ -34377,21 +34501,60 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       catch (e) { showToast("Kaydedilemedi", "err"); }
       renderQRPage();
     }
-    function qrLocNameModal(title, cur, onOk) {
-      openModal(title, '<div class="field"><label>Konum adı</label><input id="qrloc-name" maxlength="40" placeholder="örn. Depo girişi, Arka kapı" value="' + escHtml(cur || "") + '"/></div>', () => {
+    function qrLocNameModal(title, cur, onOk, loc) {
+      loc = loc || {};
+      window._qrlDraft = { lat: loc.lat, lng: loc.lng, acc: loc.acc, at: loc.geoAt };
+      const br = (typeof getBranchById === "function" ? getBranchById(getEffectiveBranchId()) : null);
+      const brName = (br && br.name) || getCompany()?.name || "Ana işyeri";
+      openModal(title, `
+        <div class="field"><label>Konum adı</label><input id="qrloc-name" maxlength="40" placeholder="örn. Depo girişi, Arka kapı" value="${escHtml(cur || "")}"/></div>
+        <div class="qrl-m-row"><span>Şube</span><b>${escHtml(brName)}</b></div>
+        <div class="field" style="margin-top:12px;"><label>Konumu</label>
+          <div id="qrl-geo-box" class="qrl-geo"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button type="button" class="btn btn-secondary btn-sm" onclick="qrlGrabGeo()">📍 Bulunduğum konumu al</button><button type="button" class="btn btn-secondary btn-sm" onclick="qrlClearGeo()">Konumu kaldır</button></div>
+        </div>
+        <div class="field"><label>Adres / tarif (isteğe bağlı)</label><input id="qrloc-addr" maxlength="120" placeholder="örn. Arka kapı, otopark tarafı" value="${escHtml(loc.addr || "")}"/></div>
+        <div style="font-size:11.5px;color:var(--text3);line-height:1.5;">Konum, QR'ın nerede asılı olduğunu göstermek içindir. Kaydetmeden önce bilgileri kontrol edin.</div>`, () => {
         const v = String(document.getElementById("qrloc-name")?.value || "").trim();
         if (!v) { showToast("Konum adı yazın", "warn"); return false; }
-        onOk(v.slice(0, 40));
+        const d = window._qrlDraft || {};
+        onOk(v.slice(0, 40), { lat: d.lat, lng: d.lng, acc: d.acc, geoAt: d.at, addr: String(document.getElementById("qrloc-addr")?.value || "").trim().slice(0, 120), branchName: brName });
         return true;
       });
+      qrlPaintGeo();
       setTimeout(() => { try { document.getElementById("qrloc-name")?.focus(); } catch (e) {} }, 60);
     }
-    function addQrLocation(nameArg) {
-      if (typeof nameArg !== "string") { qrLocNameModal("Yeni konum QR kodu", "", v => addQrLocation(v)); return; }
+    function qrlGeoText(lat, lng) { return Number(lat).toFixed(5) + ", " + Number(lng).toFixed(5); }
+    function qrlMapUrl(lat, lng) { return "https://www.google.com/maps?q=" + Number(lat).toFixed(6) + "," + Number(lng).toFixed(6); }
+    function qrlPaintGeo() {
+      const box = document.getElementById("qrl-geo-box"); if (!box) return;
+      const d = window._qrlDraft || {};
+      if (d.loading) { box.innerHTML = '<span class="qrl-geo-wait">Konum alınıyor…</span>'; return; }
+      if (d.lat == null || d.lng == null) { box.innerHTML = '<span class="qrl-geo-none">Konum eklenmedi (isteğe bağlı)</span>'; return; }
+      box.innerHTML = `<div><b>Bulunduğun konum:</b> ${escHtml(qrlGeoText(d.lat, d.lng))}${d.acc ? " <small>(±" + Math.round(d.acc) + " m)</small>" : ""}</div><a href="${qrlMapUrl(d.lat, d.lng)}" target="_blank" rel="noopener">Haritada aç ↗</a>`;
+    }
+    async function qrlGrabGeo() {
+      window._qrlDraft = window._qrlDraft || {};
+      window._qrlDraft.loading = true; qrlPaintGeo();
+      try {
+        const pos = await getDeviceCoordsForQr();
+        Object.assign(window._qrlDraft, { lat: pos.lat, lng: pos.lng, acc: pos.acc || null, at: new Date().toISOString() });
+      } catch (e) { showToast((e && e.message) || "Konum alınamadı", "warn"); }
+      window._qrlDraft.loading = false; qrlPaintGeo();
+    }
+    function qrlClearGeo() { window._qrlDraft = {}; qrlPaintGeo(); }
+    function addQrLocation(nameArg, info) {
+      if (typeof nameArg !== "string") { qrLocNameModal("Yeni konum QR kodu", "", (v, inf) => addQrLocation(v, inf)); return; }
       const name = nameArg.trim();
       if (!name) return;
       const list = getQrLocations().slice();
-      list.push({ id: "loc" + genId().replace(/[^A-Za-z0-9]/g, "").slice(-8), name: name.slice(0, 40) });
+      const loc = { id: "loc" + genId().replace(/[^A-Za-z0-9]/g, "").slice(-8), name: name.slice(0, 40), createdAt: new Date().toISOString(), branchId: getEffectiveBranchId() || "" };
+      if (info) {
+        if (info.lat != null && info.lng != null) Object.assign(loc, { lat: info.lat, lng: info.lng, acc: info.acc || null, geoAt: info.geoAt || loc.createdAt });
+        if (info.addr) loc.addr = info.addr;
+        if (info.branchName) loc.branchName = info.branchName;
+      }
+      list.push(loc);
       saveQrLocations(list);
       showToast("Konum QR kodu eklendi ✓");
     }
@@ -34399,7 +34562,16 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       const list = getQrLocations().slice();
       const l = list.find(x => x.id === id);
       if (!l) return;
-      qrLocNameModal("Konum adını değiştir", l.name || "", v => { l.name = v; saveQrLocations(list); });
+      qrLocNameModal("Konum QR kodunu düzenle", l.name || "", (v, inf) => {
+        l.name = v;
+        if (inf) {
+          if (inf.lat != null && inf.lng != null) Object.assign(l, { lat: inf.lat, lng: inf.lng, acc: inf.acc || null, geoAt: inf.geoAt || new Date().toISOString() });
+          else { delete l.lat; delete l.lng; delete l.acc; delete l.geoAt; }
+          l.addr = inf.addr || ""; l.branchName = inf.branchName || l.branchName || "";
+        }
+        l.updatedAt = new Date().toISOString();
+        saveQrLocations(list);
+      }, l);
     }
     function deleteQrLocation(id) {
       if (!confirm("Bu konum QR kodu silinsin mi? Atandığı vardiyalarda tüm QR kodları yeniden geçerli olur.")) return;
@@ -37841,6 +38013,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       });
     }
     function setTasksPatronTab(tab) {
+      if (LP_TASK_ASSIGNED_OFF && LP_TASK_ROUTES_OFF) tab = "week";
       closeTasksOtMenus();
       tasksPatronTab = tab === "once" || tab === "route" ? tab : "week";
       renderTasksPatronPage();
@@ -38816,7 +38989,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       const bodyRows = workers.map(w => {
         const init = taskNameInitials(w.name);
         const color = w.color || userAvatar(w.name || "P");
-        const nameCell = `<div class="tasks-week-name"><span class="tasks-av" style="background:${color}">${escHtml(init)}</span><b>${escHtml(w.name)}</b></div>`;
+        const nameCell = `<div class="tasks-week-name"><span class="tasks-av${lpAvCls(w)}" style="background:${color}">${escHtml(init)}</span><b>${escHtml(w.name)}</b></div>`;
         const cells = TASK_WEEK_DAYS.map(d => {
           const list = getWeeklyTasks(w.id, d.key);
           const lines = list.map(t => t.text || "").join("\n");
@@ -38934,11 +39107,11 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       const routeN = LP_TASK_ROUTES_OFF ? 0 : shiftRoutesForPatron().length + getRouteTasks().length;
       const tab = (LP_TASK_ASSIGNED_OFF && LP_TASK_ROUTES_OFF) ? "week" : (tasksPatronTab === "once" || tasksPatronTab === "route" ? tasksPatronTab : "week");
       root.innerHTML = `<div class="tasks-layout${pending.length ? " has-pend" : ""}"><div class="tasks-main">
-        <div class="req-filter-bar tasks-tabs tasks-page-tabs"${(LP_TASK_ASSIGNED_OFF && LP_TASK_ROUTES_OFF) ? " hidden" : ""}>
+        ${(LP_TASK_ASSIGNED_OFF && LP_TASK_ROUTES_OFF) ? "" : `<div class="req-filter-bar tasks-tabs tasks-page-tabs">
           <button type="button" class="tab${tab === "week" ? " active" : ""}" onclick="setTasksPatronTab('week')">Haftalık plan</button>
           <button type="button" class="tab${tab === "once" ? " active" : ""}" onclick="setTasksPatronTab('once')">Atanan görevler${oneTime.length ? `<span class="tasks-tab-n">${oneTime.length}</span>` : ""}</button>
           <button type="button" class="tab${tab === "route" ? " active" : ""}" onclick="setTasksPatronTab('route')">Rota${routeN ? `<span class="tasks-tab-n">${routeN}</span>` : ""}</button>
-        </div>
+        </div>`}
         ${tab === "once" ? oncePane : tab === "route" ? routePane : weekPane}</div>${pendingBlock}</div>`;
       restoreOtForm(otSnap);
     }
@@ -39783,7 +39956,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         el.insertAdjacentHTML("beforeend", `<div class="lv-sub-hd">⏱ Saatlik izinler</div>` + rows.slice(0, 60).map(({ w, h }) => {
           const c = w.color || userAvatar(w.name || "P");
           const ini = String(w.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
-          return `<div class="leave-line"><div class="lv-av" style="background:${c}22;color:${c};">${escHtml(ini)}</div><div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;color:var(--text);">${escHtml(isPat ? (w.name || "") : "Saatlik izin")}</div><div style="font-size:12px;color:var(--text3);margin-top:2px;">${escHtml(fmtDateTR(h.dateKey) || h.dateKey)} · ${escHtml(h.start || "")}–${escHtml(h.end || "")}</div></div><div class="leave-daypill">${escHtml(hourlyLeaveDurationText(h.start, h.end))}</div></div>`;
+          return `<div class="leave-line"><div class="lv-av${lpAvCls(w)}" style="background:${c}22;color:${c};">${escHtml(ini)}</div><div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;color:var(--text);">${escHtml(isPat ? (w.name || "") : "Saatlik izin")}</div><div style="font-size:12px;color:var(--text3);margin-top:2px;">${escHtml(fmtDateTR(h.dateKey) || h.dateKey)} · ${escHtml(h.start || "")}–${escHtml(h.end || "")}</div></div><div class="leave-daypill">${escHtml(hourlyLeaveDurationText(h.start, h.end))}</div></div>`;
         }).join(""));
       } catch (e) { console.warn("hourly leaves list", e); }
     }
@@ -39896,7 +40069,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         const dot = worker?.color || userAvatar(worker?.name || s.name || "P");
         const ini = String(worker?.name || s.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
         return `<div class="leave-line">
-            <div class="lv-av" style="background:${dot}22;color:${dot};">${escHtml(ini)}</div>
+            <div class="lv-av${lpAvCls(worker)}" style="background:${dot}22;color:${dot};">${escHtml(ini)}</div>
             <div style="min-width:0;flex:1;">
               <div style="font-size:13px;font-weight:700;color:var(--text);">${escHtml(s.name || "Personel")}</div>
               <div style="font-size:12px;color:var(--text3);margin-top:2px;">${escHtml(lt?.label || "İzin")} · ${escHtml(fmtLeaveRange(s.start, s.end))}</div>
@@ -40611,7 +40784,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       return `<div class="req-card">
         <div class="req-card-header">
           <div style="display:flex;align-items:center;gap:10px;">
-            <div class="emp-avatar" style="width:32px;height:32px;font-size:13px;background:${workerColor}22;color:${workerColor};border:1px solid ${workerColor}44;">${initials}</div>
+            <div class="emp-avatar${lpAvCls(worker)}" style="width:32px;height:32px;font-size:13px;background:${workerColor}22;color:${workerColor};border:1px solid ${workerColor}44;">${initials}</div>
             <div>
               <div style="font-size:13px;font-weight:600;">${escHtml(workerName)}</div>
               <div class="req-meta">${dateStr}</div>
@@ -52208,7 +52381,8 @@ html[data-anim="on"] .tdy-pulse, html[data-anim="on"] .tdy-live { animation: tdy
 .pr-row .perf-field-in { flex-shrink: 0; }
 .pr-row .perf-field-in input { width: 74px; text-align: center; }
 .pr-edit { display: block !important; }
-.pr-save { position: sticky; bottom: 0; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--lp-hair); margin-top: 8px; z-index: 4; }
+.pr-save { position: sticky; bottom: 0; padding: 14px 0 6px; background: transparent !important; border: 0 !important; box-shadow: none !important; margin-top: 8px; z-index: 4; pointer-events: none; }
+.pr-save .btn { pointer-events: auto; box-shadow: 0 8px 22px rgba(0,0,0,.28); }
 /* ═══ Yazı tipleri (yerel paket, Türkçe karakterli) ═══ */
 /* latin-ext */
 @font-face {
@@ -52430,19 +52604,17 @@ html[data-theme="light"] .font-opt { background: #f2f2f2; }
 #app-screen#app-screen .pf-card { background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--lp-hair) !important; border-radius: 0 !important; box-shadow: none !important; padding: 12px 2px !important; }
 #app-screen#app-screen .pf-mini > div { background: transparent !important; border: 0 !important; border-left: 1px solid var(--lp-hair) !important; border-radius: 0 !important; }
 #app-screen#app-screen .pf-mini > div:first-child { border-left: 0 !important; }
-/* ═══ 1.1.34: piksel yazı okunurluğu ═══ */
-html[data-font="pixel"], html[data-font="retro"] { -webkit-font-smoothing: none; -moz-osx-font-smoothing: unset; font-smooth: never; text-rendering: optimizeSpeed; font-synthesis: none; }
-html[data-font="pixel"] body { font-size-adjust: 0.52; }
-html[data-font="retro"] body { font-size-adjust: 0.53; font-size: 16px; letter-spacing: 0; }
-html[data-font="pixel"] *, html[data-font="retro"] * { letter-spacing: 0 !important; text-shadow: none !important; font-size-adjust: inherit; }
+/* ═══ 1.1.35: piksel yazı — düzen aynı kalır, yalnız yazı biraz netleşir ═══ */
+html[data-font="pixel"], html[data-font="retro"] { -webkit-font-smoothing: none; font-smooth: never; text-rendering: optimizeSpeed; font-synthesis: none; }
+html[data-font="pixel"] body { font-size-adjust: 0.47; }
+html[data-font="retro"] body { font-size-adjust: 0.43; }
+html[data-font="pixel"] *, html[data-font="retro"] * { text-shadow: none !important; }
 html[data-font="pixel"] :is(.btn, .section-hd, .card-title, .pf-title, .tdy-title, .ann-h1, .pfs-num, .pfs-pts, .pf-score),
 html[data-font="retro"] :is(.btn, .section-hd, .card-title, .pf-title, .tdy-title, .ann-h1, .pfs-num, .pfs-pts, .pf-score) { font-weight: 400 !important; }
-html[data-font="pixel"] :is([style*="font-size:8px"],[style*="font-size: 8px"],[style*="font-size:9px"],[style*="font-size: 9px"],[style*="font-size:10px"],[style*="font-size: 10px"],[style*="font-size:10.5px"],[style*="font-size:11px"],[style*="font-size: 11px"]),
-html[data-font="retro"] :is([style*="font-size:8px"],[style*="font-size: 8px"],[style*="font-size:9px"],[style*="font-size: 9px"],[style*="font-size:10px"],[style*="font-size: 10px"],[style*="font-size:10.5px"],[style*="font-size:11px"],[style*="font-size: 11px"]) { font-size: 12px !important; }
-html[data-font="pixel"] :is(small, .pf-mini span, .pf-kicker, .pfs-title, .nav-section-label, .nav-logo-sub, .app-version-label, .card-title, .pf-section, .tdy-stat span, .pr-txt small, .pfc-desc, .qrl-sub, .stn-date, .ann-meta, .emp-hint, .anim-opt span, .font-opt b, label, .badge, [class*="-label"], [class*="-sub"], [class*="-meta"], [class*="-kicker"]),
-html[data-font="retro"] :is(small, .pf-mini span, .pf-kicker, .pfs-title, .nav-section-label, .nav-logo-sub, .app-version-label, .card-title, .pf-section, .tdy-stat span, .pr-txt small, .pfc-desc, .qrl-sub, .stn-date, .ann-meta, .emp-hint, .anim-opt span, .font-opt b, label, .badge, [class*="-label"], [class*="-sub"], [class*="-meta"], [class*="-kicker"]) { font-size: max(12px, 1em) !important; }
-html[data-font="pixel"] :is(.pf-mini span, .pf-kicker, .pfs-title, .nav-section-label, .card-title, .pf-section),
-html[data-font="retro"] :is(.pf-mini span, .pf-kicker, .pfs-title, .nav-section-label, .card-title, .pf-section) { text-transform: none !important; }
+/* Marka bloğu her yazı tipinde aynı */
+html[data-font] .nav-logo { --font-display: 'Barlow Condensed', sans-serif; --font-body: 'Barlow', sans-serif; }
+html[data-font] .nav-logo, html[data-font] .nav-logo * { font-family: var(--font-display) !important; font-size-adjust: none !important; white-space: nowrap; -webkit-font-smoothing: auto; }
+html[data-font] .nav-logo :is(.nav-logo-sub, .app-version-label) { font-family: var(--font-body) !important; }
 /* ═══ 1.1.34: puan kuralları hizalama + sade kriter listesi ═══ */
 #app-screen#app-screen .pr-row .perf-field-in { width: 128px; flex: 0 0 128px; display: flex !important; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 !important; }
 #app-screen#app-screen .pr-row .perf-field-in input { width: 72px !important; flex: 0 0 72px; text-align: center; margin: 0 !important; height: 40px; box-sizing: border-box; }
@@ -52518,6 +52690,24 @@ html[data-anim="on"] .lp-skel, html[data-anim="lite"] .lp-skel { animation: lpSh
 .lp-skel-row { padding: 10px 0; border-bottom: 1px solid var(--lp-hair); }
 html[data-anim="on"] .pf-meter i { animation: lpBarGrow .8s cubic-bezier(.2,.7,.2,1) both; transform-origin: left; }
 @keyframes lpBarGrow { from { transform: scaleX(0); } to { transform: none; } }
+/* ═══ 1.1.35: profil fotoğrafı ve QR konum ═══ */
+.lp-ph { background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; color: transparent !important; text-shadow: none !important; }
+.mp-top { display: flex; gap: 16px; align-items: center; padding-bottom: 16px; margin-bottom: 12px; border-bottom: 1px solid var(--lp-hair); }
+.mp-av { width: 84px; height: 84px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800; background-size: cover !important; background-position: center !important; }
+.mp-top-t { min-width: 0; }
+.mp-top-t b { display: block; font-size: 16px; color: var(--text); }
+.mp-top-t small { display: block; font-size: 12px; color: var(--text3); margin-top: 2px; }
+.mp-ph-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.mp-file { position: relative; overflow: hidden; cursor: pointer; }
+.mp-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.mp-foot { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; margin-top: 4px; }
+.mp-note { font-size: 11.5px; color: var(--text3); flex: 1; min-width: 180px; }
+.qrl-m-row { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--lp-hair); font-size: 13px; color: var(--text2); }
+.qrl-m-row b { color: var(--text); }
+.qrl-geo { font-size: 13px; color: var(--text); line-height: 1.5; padding: 10px 12px; border-radius: 10px; background: rgba(140,140,140,.08); }
+.qrl-geo a, .qrl-sub a { color: var(--accent); font-weight: 700; text-decoration: none; }
+.qrl-geo small { color: var(--text3); }
+.qrl-geo-none, .qrl-geo-wait { color: var(--text3); }
 /* Performans: yardım kaydı işlemleri */
 .pf-help-acts { display: flex; gap: 12px; margin-top: 4px; }
 .pf-help-acts button { background: none; border: 0; padding: 2px 0; font-size: 11px; font-weight: 700; color: var(--accent); cursor: pointer; }
