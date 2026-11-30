@@ -12,6 +12,59 @@
       }
     } catch (e) {}
   </script>
+  <script>
+    /* 1.1.33: tema ve ana ekran düzeni güncellemelerde sıfırlanmasın — tercihler yerel depolamanın yanında
+       cihazın yerel ayarlarına (Android SharedPreferences) ve kullanıcı belgesine de yazılır, eksikse geri yüklenir. */
+    (function () {
+      var RX = /^(ct_ui_prefs|ct_owner_fun_prefs|ct_patron_dashboard|ct_dashboard_cards|ct_calisan_dash_order|ct_calisan_dash_prefs|ct_qr_widget_prefs|ct_notif_settings|ct_boss_cards_prefs|lperson_nav_collapsed|lp_anim_level|lp_font)/;
+      window.__lpPrefRx = RX;
+      var N = null;
+      try { N = window.AndroidWebOta && window.AndroidWebOta.prefSet ? window.AndroidWebOta : null; } catch (e) {}
+      function restoreNative() {
+        try {
+          if (!N || !N.prefAll) return 0;
+          var o = JSON.parse(N.prefAll() || "{}"), n = 0;
+          Object.keys(o).forEach(function (k) {
+            if (RX.test(k) && localStorage.getItem(k) == null && typeof o[k] === "string") { localStorage.setItem(k, o[k]); n++; }
+          });
+          return n;
+        } catch (e) { return 0; }
+      }
+      window.__lpPrefsRestoredNative = restoreNative();
+      try {
+        var lv = localStorage.getItem("lp_anim_level") || "auto";
+        var eff = lv;
+        if (lv === "auto") {
+          var rm = false; try { rm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+          var c = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
+          eff = rm ? "off" : (c <= 4 || mem <= 2) ? "lite" : "on";
+        }
+        document.documentElement.setAttribute("data-anim", eff);
+      } catch (e) {}
+      try { var lf = localStorage.getItem("lp_font"); if (lf && lf !== "default") document.documentElement.setAttribute("data-font", lf); } catch (e) {}
+      try {
+        var orig = Storage.prototype.setItem, origRm = Storage.prototype.removeItem;
+        Storage.prototype.setItem = function (k, v) {
+          orig.call(this, k, v);
+          try {
+            if (this === window.localStorage && RX.test(String(k))) {
+              if (N) N.prefSet(String(k), String(v));
+              if (typeof window.__lpPrefsChanged === "function") window.__lpPrefsChanged(String(k));
+            }
+          } catch (e) {}
+        };
+        Storage.prototype.removeItem = function (k) {
+          origRm.call(this, k);
+          try { if (this === window.localStorage && N && RX.test(String(k))) N.prefSet(String(k), null); } catch (e) {}
+        };
+      } catch (e) {}
+      // İlk açılışta mevcut tercihleri cihaz deposuna bir kez kopyala
+      try {
+        if (N) for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (RX.test(k)) N.prefSet(k, localStorage.getItem(k)); }
+      } catch (e) {}
+    })();
+  </script>
+
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0f0f0f" />
   <meta name="color-scheme" content="dark" />
@@ -8833,6 +8886,11 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
               <span class="nav-item-label">Bildirimler</span>
             </button>
+            <button class="nav-item" onclick="navTo('announcements');closeSidebar();" id="nav-announcements-w">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+              <span class="nav-item-label">Duyurular</span>
+              <span id="ann-dot" style="display:none;" class="notif-dot"></span>
+            </button>
             <div class="nav-section-label" style="margin-top:4px;">Kişisel</div>
             <button class="nav-item" onclick="navTo('settings');closeSidebar();" id="nav-worker-settings">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -8853,6 +8911,10 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
               <span class="nav-item-label">Bildirimler</span>
               <span id="patron-notif-dot" style="display:none;" class="notif-dot"></span>
+            </button>
+            <button class="nav-item" onclick="navTo('announcements');closeSidebar();" id="nav-announcements">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+              <span class="nav-item-label">Duyurular</span>
             </button>
             <button class="nav-item" onclick="navTo('employees');closeSidebar();" id="nav-employees">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -9067,6 +9129,7 @@
           </div>
 
           <div class="page active" id="page-today">
+            <div id="today-live-board" style="display:none;"></div>
             <!-- Patron için çalışan seçici -->
             <div id="patron-worker-select" style="display:none;margin-bottom:14px;">
               <div class="card" style="padding:14px 16px;">
@@ -9308,10 +9371,10 @@
 
           <!-- LEAVES PAGE -->
           <div class="page" id="page-leaves">
-            <div id="leaves-patron-hint" class="alert alert-info" style="display:none;margin-bottom:12px;">Personelin gönderdiği izin taleplerini onayladığınızda, seçilen tarihlerdeki <b>vardiya planı günlük atamaları</b> kaldırılır ve günler izinli olarak işaretlenir.</div>
-            <div id="leaves-calisan-hint" class="alert alert-info" style="display:none;margin-bottom:12px;">İzin türü, başlangıç ve bitiş tarihlerini seçin. Patron onayından sonra vardiya planınızda ilgili günler izinli görünür.</div>
+            <div id="leaves-patron-hint" class="lv-hint" style="display:none;">Personelin gönderdiği izin taleplerini onayladığınızda, seçilen tarihlerdeki <b>vardiya planı günlük atamaları</b> kaldırılır ve günler izinli olarak işaretlenir.</div>
+            <div id="leaves-calisan-hint" class="lv-hint" style="display:none;">İzin türü, başlangıç ve bitiş tarihlerini seçin. Patron onayından sonra vardiya planınızda ilgili günler izinli görünür.</div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
-              <div class="section-hd" style="margin:0;">İzin talepleri</div>
+              <div class="section-hd lv-title" style="margin:0;">İzinler</div>
               <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
                 <button type="button" class="btn btn-primary btn-sm" id="leaves-patron-assign-btn" style="display:none;" onclick="openPatronAssignLeaveModal()">+ İzin Ekle</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="leaves-new-btn" style="display:none;" onclick="openLeaveRequestModal()">+ İzin Talebi</button>
@@ -9455,19 +9518,26 @@
           <div class="page" id="page-employee-edit">
             <div class="emp-edit-page">
               <div class="emp-edit-page-hd">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="navTo('employees',{back:true})">← Listeye dön</button>
+                <button type="button" class="btn btn-secondary btn-sm emp-edit-back" onclick="navTo('employees',{back:true})">← Personeller</button>
+                <div class="emp-edit-idrow">
+                <div id="emp-edit-avatar" class="emp-avatar"></div>
                 <div style="flex:1;min-width:0;">
                   <div class="section-hd" style="margin:0;" id="emp-edit-title">Personeli Düzenle</div>
                   <div style="font-size:11px;color:var(--text3);margin-top:4px;line-height:1.4;" id="emp-edit-sub"></div>
                 </div>
+                </div>
               </div>
               <div id="emp-edit-form-root" class="emp-edit-form"></div>
+              <div id="emp-notes-root"></div>
               <div class="emp-edit-actions">
                 <button type="button" class="btn btn-secondary" onclick="navTo('employees',{back:true})">İptal</button>
                 <button type="button" class="btn btn-primary" id="emp-edit-save-btn" onclick="handleEmployeeEditSave()">Kaydet</button>
               </div>
             </div>
           </div>
+
+          <!-- DUYURU PANOSU (1.1.33) -->
+          <div class="page" id="page-announcements"><div id="ann-root" class="ann-page"></div></div>
 
           <!-- OVERVIEW PAGE (patron) -->
           <div class="page" id="page-overview">
@@ -9817,6 +9887,30 @@
                   <button type="button" class="btn btn-secondary btn-sm" onclick="resetUiAccentColor()">Varsayılana Dön</button>
                 </div>
               </div>
+            </div>
+
+            <!-- Animasyonlar (1.1.33) -->
+            <div class="card" id="anim-settings-card">
+              <div class="card-title">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                Animasyonlar
+              </div>
+              <div class="anim-opts" id="anim-opts">
+                <button type="button" class="anim-opt" data-anim-opt="on" onclick="setAnimLevel('on')"><b>AÇIK</b><span>Tüm efektler</span></button>
+                <button type="button" class="anim-opt" data-anim-opt="lite" onclick="setAnimLevel('lite')"><b>HAFİF</b><span>Eski cihazlar: efektler azaltılmış</span></button>
+                <button type="button" class="anim-opt" data-anim-opt="off" onclick="setAnimLevel('off')"><b>KAPALI</b><span>Tüm animasyonlar kapalı, en az yük</span></button>
+                <button type="button" class="anim-opt" data-anim-opt="auto" onclick="setAnimLevel('auto')"><b>OTOMATİK</b><span>Cihaza göre seçer</span></button>
+              </div>
+              <div class="anim-dev" id="anim-dev-line"></div>
+            </div>
+
+            <!-- Yazı tipi (1.1.33) -->
+            <div class="card" id="font-settings-card">
+              <div class="card-title">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+                Yazı tipi
+              </div>
+              <div class="font-opts" id="font-opts"></div>
             </div>
 
             <!-- Şifre Değiştir (autocomplete kapalı — tarayıcı giriş şifresini buraya yazmasın) -->
@@ -10212,7 +10306,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.32"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.33"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -10597,7 +10691,7 @@
       try { if (!on) on = localStorage.getItem("ct_fcm_on") === "1"; } catch (e) {}
       if (!on) return false;
       if (/^ct-(task-rem|mytask-rt|mytask-rtime|myclock|remote-login)/.test(tg)) return false;
-      return /^ct-(req-|patron-in-|patron-out-|myreq-|task-|swap-peer|mytask-|myshift-|mgr-)/.test(tg);
+      return /^ct-(req-|patron-in-|patron-out-|myreq-|task-|swap-peer|mytask-|myshift-|mgr-|ann-)/.test(tg);
     }
     async function persistResetFcmTokenOnLogout(uid) {
       try {
@@ -16462,7 +16556,7 @@ service cloud.firestore {
     }
 
     const BRANCH_DEFAULT_ID = "main";
-    const BRANCH_SETTING_KEYS = ["qrEpoch", "qrGeoEnabled", "qrGeoLat", "qrGeoLng", "qrGeoRadiusKm"];
+    const BRANCH_SETTING_KEYS = ["qrEpoch", "qrGeoEnabled", "qrGeoLat", "qrGeoLng", "qrGeoRadiusKm", "qrLocations"];
     const _branchGeoMigratedIds = new Set();
     function ensureCompanyBranches(comp) {
       if (!comp) return;
@@ -20431,7 +20525,423 @@ service cloud.firestore {
       const vid = document.getElementById("qr-video");
       if (vid) vid.srcObject = null;
     }
+    let _lpPrefsBackupT = null;
+    function lpPrefsSnapshot() {
+      const uid = currentUser?.id || "";
+      const out = {};
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!window.__lpPrefRx || !window.__lpPrefRx.test(k)) continue;
+          // Yalnızca bu kullanıcıya ait ya da genel anahtarlar
+          const m = k.match(/_([A-Za-z0-9]{6,})$/);
+          if (m && m[1] !== uid && /^(ct_owner_fun_prefs|ct_patron_dashboard|ct_dashboard_cards|ct_calisan_dash_order|ct_calisan_dash_prefs|ct_boss_cards_prefs)_/.test(k)) continue;
+          const v = localStorage.getItem(k);
+          if (v != null && v.length < 20000) out[k.replace(/\./g, "·")] = v;
+        }
+      } catch (e) {}
+      return out;
+    }
+    window.__lpPrefsChanged = function () {
+      if (!currentUser?.id || window.__inlineWidgetHost) return;
+      clearTimeout(_lpPrefsBackupT);
+      _lpPrefsBackupT = setTimeout(async () => {
+        try {
+          const snap = lpPrefsSnapshot();
+          if (currentUser) currentUser.uiPrefs = snap;
+          await fsSetDoc("users", currentUser.id, { uiPrefs: snap }, { merge: true });
+        } catch (e) { /* kural izin vermezse yerel + cihaz yedeği yeterli */ }
+      }, 4000);
+    };
+    /** Yerelde olmayan tercihleri kullanıcı belgesindeki yedekten geri yükle */
+    function lpPrefsRestoreFromUser() {
+      try {
+        const src = currentUser?.uiPrefs || (DB.users || []).find(u => u.id === currentUser?.id)?.uiPrefs;
+        if (!src || typeof src !== "object") return 0;
+        let n = 0;
+        Object.keys(src).forEach(k0 => {
+          const k = k0.replace(/·/g, ".");
+          if (window.__lpPrefRx && window.__lpPrefRx.test(k) && localStorage.getItem(k) == null && typeof src[k0] === "string") { localStorage.setItem(k, src[k0]); n++; }
+        });
+        return n;
+      } catch (e) { return 0; }
+    }
+    function animLevelPref() {
+      const v = String(localStorage.getItem("lp_anim_level") || "auto");
+      return ["on", "lite", "off", "auto"].includes(v) ? v : "auto";
+    }
+    function animAutoDetect() {
+      let rm = false;
+      try { rm = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
+      const cores = navigator.hardwareConcurrency || 0, mem = navigator.deviceMemory || 0;
+      const level = rm ? "off" : ((cores && cores <= 4) || (mem && mem <= 2)) ? "lite" : "on";
+      return { level, cores, mem, rm };
+    }
+    function applyAnimLevel() {
+      const p = animLevelPref();
+      const eff = p === "auto" ? animAutoDetect().level : p;
+      document.documentElement.setAttribute("data-anim", eff);
+      return eff;
+    }
+    function setAnimLevel(v) {
+      try { localStorage.setItem("lp_anim_level", v); } catch (e) {}
+      applyAnimLevel();
+      renderAnimSettings();
+    }
+    function renderAnimSettings() {
+      const box = document.getElementById("anim-opts");
+      if (!box) return;
+      const p = animLevelPref();
+      box.querySelectorAll(".anim-opt").forEach(b => b.classList.toggle("on", b.dataset.animOpt === p));
+      const d = animAutoDetect();
+      const eff = document.documentElement.getAttribute("data-anim") || "on";
+      const effLbl = eff === "off" ? "Animasyonsuz mod" : eff === "lite" ? "Hafif mod" : "Normal mod";
+      const bits = [];
+      if (d.cores) bits.push(d.cores + " çekirdek");
+      if (d.mem) bits.push("≈" + d.mem + " GB bellek");
+      if (d.rm) bits.push("sistemde hareket azaltma açık");
+      const line = document.getElementById("anim-dev-line");
+      if (line) line.textContent = "Bu cihaz: " + (bits.join(" · ") || "bilgi yok") + " · Şu an: " + effLbl;
+    }
+    /* ═══ 1.1.33: Bugün — canlı patron panosu ═══ */
+    function todayLiveStatusFor(w, nowMs) {
+      const today = todayKey();
+      const nowHM = getNow();
+      const nowMin = toMins(nowHM);
+      const rec = normalizeRec(getUserRecords(w.id)[today]);
+      const open = findOpenShiftForUser(w.id);
+      const tpl = getEffectiveShiftTemplate(today, w.id);
+      const limits = (typeof getPerfLimits === "function" ? getPerfLimits() : { late: 10 }) || { late: 10 };
+      const first = (rec.shifts || []).find(s => s.start);
+      const lateMin = tpl && tpl.startTime && first ? Math.round(perfClockDeltaMin(String(tpl.startTime), first.start) || 0) : 0;
+      const hl = (typeof hourlyLeavesFor === "function" ? hourlyLeavesFor(w.id, today) : []) || [];
+      if (open) {
+        const sh = open.shift || {};
+        let planEndAt = Number(sh.planEndAt) || 0;
+        if (!planEndAt && tpl && tpl.endTime) {
+          const p = parseKey(open.dateKey || today);
+          const [eh, em] = String(tpl.endTime).split(":").map(Number);
+          const end = new Date(p.year, p.month, p.day, eh || 0, em || 0, 0, 0);
+          if (String(tpl.endTime) <= String(tpl.startTime || "00:00")) end.setDate(end.getDate() + 1);
+          planEndAt = end.getTime();
+        }
+        const sinceH = shiftHours(sh.start, nowHM);
+        if (planEndAt && nowMs > planEndAt + 60000) {
+          const over = Math.round((nowMs - planEndAt) / 60000);
+          return { kind: "ot", label: "Fazla mesai", sub: (sh.start || "") + " girişli · plan bitişi " + (sh.planEnd || tpl?.endTime || "") + " · +" + perfFmtMin(over) };
+        }
+        return { kind: lateMin > limits.late ? "in_late" : "in", label: lateMin > limits.late ? "İçeride · geç geldi" : "İçeride",
+          sub: (sh.start || "") + "'den beri" + (sinceH != null ? " · " + fmtH(sinceH) : "") + (lateMin > limits.late ? " · " + lateMin + " dk geç" : "") + (tpl?.name ? " · " + tpl.name : "") };
+      }
+      if (rec.leaveType && !(typeof isHourlyLeaveTypeId === "function" && isHourlyLeaveTypeId(rec.leaveType))) {
+        const lt = typeof resolveLeaveTypeById === "function" ? resolveLeaveTypeById(rec.leaveType) : null;
+        return { kind: "leave", label: "İzinli", sub: lt?.label || "İzin" };
+      }
+      const curHl = hl.find(h => h && toMins(h.start) <= nowMin && nowMin < toMins(h.end));
+      if (curHl) return { kind: "leave", label: "Saatlik izinde", sub: curHl.start + "–" + curHl.end };
+      if ((rec.shifts || []).some(s => s.start && s.end)) {
+        const last = rec.shifts.filter(s => s.end).slice(-1)[0];
+        return { kind: "done", label: "Çıktı", sub: (first?.start || "") + "–" + (last?.end || "") + " · " + fmtH(calcDayHoursLive(getUserRecords(w.id)[today]) || 0) };
+      }
+      if (!tpl || !tpl.startTime) {
+        const off = typeof isWorkerWeeklyOffDate === "function" && isWorkerWeeklyOffDate(w.id, today);
+        return { kind: "off", label: off ? "Hafta tatili" : "Planı yok", sub: off ? "Bugün çalışmıyor" : "Bugün vardiya atanmadı" };
+      }
+      const st = toMins(String(tpl.startTime));
+      const diff = nowMin != null && st != null ? nowMin - st : 0;
+      if (diff > limits.late) return { kind: "late", label: "Gelmedi", sub: "Plan " + tpl.startTime + " · " + perfFmtMin(diff) + " geçti" + (tpl.name ? " · " + tpl.name : "") };
+      return { kind: "wait", label: diff > 0 ? "Gecikiyor" : "Bekleniyor", sub: "Plan " + tpl.startTime + (tpl.endTime ? "–" + tpl.endTime : "") + (tpl.name ? " · " + tpl.name : "") };
+    }
+    let _todayLiveTimer = null;
+    let todayLiveFilter = "all";
+    function setTodayLiveFilter(f) { todayLiveFilter = f; renderTodayLiveBoard(); }
+    function todayLivePick(uid) {
+      const sel = document.getElementById("today-worker-sel");
+      if (sel) { sel.value = uid; try { loadTodayForWorker(); } catch (e) {} }
+      try { document.getElementById("today-status-card")?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {}
+    }
+    function renderTodayLiveBoard() {
+      const box = document.getElementById("today-live-board");
+      if (!box) return;
+      const can = currentUser && (currentUser.role === "patron" || (currentUser.role === "calisan" && typeof canManageCompanyToday === "function" && canManageCompanyToday()));
+      if (!can) { box.style.display = "none"; return; }
+      const workers = (getWorkers() || []).filter(w => w && !w.terminatedAt);
+      if (!workers.length) { box.style.display = "none"; return; }
+      box.style.display = "";
+      const nowMs = Date.now();
+      const rows = workers.map(w => ({ w, st: todayLiveStatusFor(w, nowMs) }));
+      const groups = [
+        ["ot", "Fazla mesaide", "#fb923c", r => r.st.kind === "ot"],
+        ["in", "İçeride", "#4ade80", r => r.st.kind === "in" || r.st.kind === "in_late"],
+        ["late", "Gelmedi / geç", "#f87171", r => r.st.kind === "late"],
+        ["wait", "Bekleniyor", "#93c5fd", r => r.st.kind === "wait"],
+        ["leave", "İzinli", "#f9a8d4", r => r.st.kind === "leave"],
+        ["done", "Mesaisi bitti", "#a3a3a3", r => r.st.kind === "done"],
+        ["off", "Bugün çalışmıyor", "#737373", r => r.st.kind === "off"],
+      ];
+      const lateIn = rows.filter(r => r.st.kind === "in_late").length;
+      const cnt = k => rows.filter(groups.find(g => g[0] === k)[3]).length;
+      const stat = (k, lbl, col, n) => `<button type="button" class="tdy-stat${todayLiveFilter === k ? " on" : ""}" onclick="setTodayLiveFilter('${todayLiveFilter === k ? "all" : k}')"><b style="color:${col};">${n}</b><span>${lbl}</span></button>`;
+      const stats = stat("in", "İçeride", "#4ade80", cnt("in")) + stat("late", "Gelmedi", "#f87171", cnt("late"))
+        + stat("leave", "İzinli", "#f9a8d4", cnt("leave")) + stat("ot", "Fazla mesai", "#fb923c", cnt("ot"))
+        + stat("wait", "Bekleniyor", "#93c5fd", cnt("wait"));
+      const list = groups.filter(g => todayLiveFilter === "all" || g[0] === todayLiveFilter).map(([k, title, col, fn]) => {
+        const rs = rows.filter(fn);
+        if (!rs.length) return "";
+        return `<div class="tdy-grp-hd"><span class="tdy-dot" style="background:${col};"></span>${title}<em>${rs.length}</em></div>` + rs.map(({ w, st }) => {
+          const c = w.color || userAvatar(w.name || "P");
+          const ini = String(w.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
+          return `<div class="tdy-row" role="button" tabindex="0" onclick="todayLivePick('${escHtml(w.id)}')">
+            <div class="tdy-av" style="background:${c}22;color:${c};">${escHtml(ini)}${(st.kind === "in" || st.kind === "in_late" || st.kind === "ot") ? '<i class="tdy-live"></i>' : ""}</div>
+            <div class="tdy-main"><div class="tdy-name">${escHtml(w.name || "")}</div><div class="tdy-sub">${escHtml(st.sub || "")}</div></div>
+            <div class="tdy-tag" style="color:${st.kind === "in_late" ? "#fbbf24" : col};">${escHtml(st.label)}</div>
+          </div>`;
+        }).join("");
+      }).join("");
+      box.innerHTML = `<div class="tdy-board">
+        <div class="tdy-hd"><div><div class="tdy-title">Şu an</div><div class="tdy-time">${escHtml(fmtDateTR(todayKey()))} · ${escHtml(getNow())}${lateIn ? " · " + lateIn + " kişi geç geldi" : ""}</div></div><span class="tdy-pulse">● Canlı</span></div>
+        <div class="tdy-stats">${stats}</div>
+        <div class="tdy-list">${list || '<div class="tdy-empty">Bu filtrede kimse yok.</div>'}</div>
+      </div>`;
+      if (!_todayLiveTimer) {
+        _todayLiveTimer = setInterval(() => { try { if (currentPage === "today" && document.visibilityState !== "hidden") renderTodayLiveBoard(); } catch (e) {} }, 30000);
+      }
+    }
+    const LP_FONTS = [
+      { id: "default", name: "Standart", fam: "'Barlow', sans-serif" },
+      { id: "inter", name: "Modern", fam: "'Inter', system-ui, sans-serif" },
+      { id: "system", name: "Sistem", fam: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" },
+      { id: "rounded", name: "Yuvarlak", fam: "'Nunito', sans-serif" },
+      { id: "pixel", name: "Piksel", fam: "'Pixelify Sans', monospace" },
+      { id: "retro", name: "Retro ekran", fam: "'VT323', monospace" },
+    ];
+    function setLpFont(id) {
+      if (!LP_FONTS.some(f => f.id === id)) id = "default";
+      try { localStorage.setItem("lp_font", id); } catch (e) {}
+      if (id === "default") document.documentElement.removeAttribute("data-font");
+      else document.documentElement.setAttribute("data-font", id);
+      renderFontSettings();
+    }
+    function renderFontSettings() {
+      const box = document.getElementById("font-opts");
+      if (!box) return;
+      let cur = "default";
+      try { cur = localStorage.getItem("lp_font") || "default"; } catch (e) {}
+      box.innerHTML = LP_FONTS.map(f => `<button type="button" class="font-opt${f.id === cur ? " on" : ""}" onclick="setLpFont('${f.id}')"><span class="font-sample" style="font-family:${f.fam.replace(/"/g, "&quot;")};">Aa Iıİ Şş Ğğ</span><b>${escHtml(f.name)}</b></button>`).join("");
+    }
+    /* ═══ Personel notları (yalnız patron) ═══
+       Firestore: patronNotes/{companyId}__{uid} { companyId, uid, notes:[{id,date,text,createdAt,updatedAt}] }
+       Şirket belgesine YAZILMAZ (personel okuyabiliyor). */
+    let _stnCache = {};
+    function canSeeStaffNotes() { return !!(currentUser && currentUser.role === "patron"); }
+    function stnDocId(uid) { return String(currentUser.companyId || "") + "__" + uid; }
+    function stnLocalKey(uid) { return "lp_pnotes_" + stnDocId(uid); }
+    function stnTodayKey() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+    function stnLocalList(uid) { try { return JSON.parse(localStorage.getItem(stnLocalKey(uid)) || "[]") || []; } catch (e) { return []; } }
+    async function loadStaffNotes(uid) {
+      let list = [], remoteOk = true;
+      try { const d = await fsGetDoc("patronNotes", stnDocId(uid)); list = (d && Array.isArray(d.notes)) ? d.notes : []; }
+      catch (e) { remoteOk = false; console.warn("[notes] okunamadı", e && e.code); }
+      const loc = stnLocalList(uid);
+      loc.forEach(n => { if (n && !list.some(x => x.id === n.id)) list.push(n); });
+      _stnCache[uid] = { list, remoteOk };
+      return _stnCache[uid];
+    }
+    async function saveStaffNotes(uid, list) {
+      list.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      _stnCache[uid] = { list, remoteOk: true };
+      try {
+        await fsSetDoc("patronNotes", stnDocId(uid), { companyId: currentUser.companyId, uid, notes: list, updatedAt: new Date().toISOString(), by: currentUser.id || "" }, { merge: false });
+        try { localStorage.removeItem(stnLocalKey(uid)); } catch (e) {}
+        return true;
+      } catch (e) {
+        console.warn("[notes] kaydedilemedi", e && e.code);
+        try { localStorage.setItem(stnLocalKey(uid), JSON.stringify(list)); } catch (x) {}
+        _stnCache[uid].remoteOk = false;
+        showToast("Not yalnız bu cihaza kaydedildi (sunucu izni yok)", "warn");
+        return false;
+      }
+    }
+    function stnRowsHtml(uid) {
+      const c = _stnCache[uid];
+      if (!c) return `<div class="stn-empty">Yükleniyor…</div>`;
+      if (!c.list.length) return `<div class="stn-empty">Henüz not yok. Bu notları yalnızca siz görürsünüz.</div>`;
+      return c.list.map(n => `<div class="stn-row"><div class="stn-main"><div class="stn-date">${escHtml(fmtDateTR(n.date) || n.date || "")}${n.updatedAt ? " · düzenlendi" : ""}</div><div class="stn-text">${escHtml(n.text || "")}</div></div><div class="stn-acts"><button type="button" class="stn-btn" onclick="openStaffNoteModal('${uid}','${n.id}')">Düzenle</button><button type="button" class="stn-btn stn-del" onclick="deleteStaffNote('${uid}','${n.id}')">Sil</button></div></div>`).join("");
+    }
+    async function renderStaffNotes(uid) {
+      const box = document.getElementById("emp-notes-root");
+      if (!box) return;
+      if (!canSeeStaffNotes()) { box.innerHTML = ""; return; }
+      const paint = () => {
+        const c = _stnCache[uid];
+        box.innerHTML = `<div class="stn-card"><div class="stn-hd"><div><div class="stn-title">🔒 Özel notlar</div><div class="stn-sub">Yalnızca patron görür; personel bu notları göremez.</div></div><button type="button" class="btn btn-secondary btn-sm" onclick="openStaffNoteModal('${uid}')">+ Not ekle</button></div>${c && !c.remoteOk ? `<div class="stn-warn">Sunucuya erişilemedi; notlar bu cihazda tutuluyor.</div>` : ""}<div class="stn-list">${stnRowsHtml(uid)}</div></div>`;
+      };
+      paint();
+      await loadStaffNotes(uid);
+      if (window._empEditUid === uid) paint();
+    }
+    function openStaffNoteModal(uid, noteId) {
+      if (!canSeeStaffNotes()) return;
+      const c = _stnCache[uid] || { list: [] };
+      const n = noteId ? c.list.find(x => x.id === noteId) : null;
+      openModal(n ? "Notu düzenle" : "Yeni not", `
+        <div class="field"><label>Tarih</label><input type="date" id="stn-date" value="${escHtml((n && n.date) || stnTodayKey())}"/></div>
+        <div class="field"><label>Not</label><textarea id="stn-text" rows="5" maxlength="2000" placeholder="Örn. Müşteriyle iletişimi çok iyi, kasada desteğe ihtiyaç duyuyor.">${escHtml((n && n.text) || "")}</textarea></div>
+        <div style="font-size:11px;color:var(--text3);">🔒 Bu notu yalnızca siz görürsünüz.</div>`, () => submitStaffNote(uid, noteId || ""));
+      setTimeout(() => { const t = document.getElementById("stn-text"); if (t) t.focus(); }, 60);
+    }
+    async function submitStaffNote(uid, noteId) {
+      const text = String(document.getElementById("stn-text")?.value || "").trim();
+      const date = String(document.getElementById("stn-date")?.value || "") || stnTodayKey();
+      if (!text) { showToast("Not boş olamaz", "warn"); return false; }
+      const c = _stnCache[uid] || (await loadStaffNotes(uid));
+      const list = c.list.slice();
+      const now = new Date().toISOString();
+      if (noteId) { const i = list.findIndex(x => x.id === noteId); if (i >= 0) list[i] = { ...list[i], text, date, updatedAt: now }; }
+      else list.push({ id: "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date, text, createdAt: now });
+      const ok = await saveStaffNotes(uid, list);
+      if (ok) showToast("Not kaydedildi", "success");
+      renderStaffNotes(uid);
+      return true;
+    }
+    async function deleteStaffNote(uid, noteId) {
+      if (!confirm("Bu not silinsin mi?")) return;
+      const c = _stnCache[uid] || (await loadStaffNotes(uid));
+      const list = c.list.filter(x => x.id !== noteId);
+      const ok = await saveStaffNotes(uid, list);
+      if (ok) showToast("Not silindi", "success");
+      renderStaffNotes(uid);
+    }
+    /* ═══ Duyuru panosu ═══
+       companies/{id}.settings.announcements = [{id,title,text,pinned,createdAt,updatedAt,by}]
+       Okundu bilgisi: users/{uid}.annRead = { annId: iso } */
+    function annList() {
+      const c = getCompany();
+      const a = (c && c.settings && Array.isArray(c.settings.announcements)) ? c.settings.announcements : [];
+      return a.filter(x => x && x.id).slice().sort((x, y) => ((y.pinned ? 1 : 0) - (x.pinned ? 1 : 0)) || String(y.createdAt || "").localeCompare(String(x.createdAt || "")));
+    }
+    function annMe() { return (DB.users || []).find(u => u.id === currentUser?.id) || currentUser; }
+    function annRecipients() { return (DB.users || []).filter(u => u && u.role === "calisan" && u.companyId === currentUser?.companyId && !u.terminatedAt); }
+    function annUnreadCount() {
+      if (!currentUser || currentUser.role !== "calisan") return 0;
+      const r = (annMe() && annMe().annRead) || {};
+      return annList().filter(a => !r[a.id]).length;
+    }
+    function syncAnnDot() {
+      const d = document.getElementById("ann-dot");
+      if (d) d.style.display = annUnreadCount() > 0 ? "" : "none";
+    }
+    function annWhen(iso) {
+      if (!iso) return "";
+      const d = new Date(iso); if (isNaN(d)) return "";
+      return d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    }
+    async function annSaveList(list) {
+      const comp = getCompany();
+      if (!comp) return false;
+      if (!comp.settings) comp.settings = {};
+      comp.settings.announcements = list.slice(0, 60);
+      try { localCacheSave(); } catch (e) {}
+      try { await fsSetDoc("companies", comp.id, { settings: { announcements: comp.settings.announcements } }, { merge: true }); return true; }
+      catch (e) { console.warn("[ann] kaydedilemedi", e); showToast("Duyuru kaydedilemedi", "err"); return false; }
+    }
+    function renderAnnouncementsPage() {
+      const root = document.getElementById("ann-root");
+      if (!root) return;
+      const isP = currentUser?.role === "patron";
+      const list = annList();
+      const me = annMe();
+      const readMap = (me && me.annRead) || {};
+      const staff = isP ? annRecipients() : [];
+      const head = isP
+        ? `<div class="ann-head"><div><div class="ann-h1">Duyurular</div><div class="ann-h2">Personelin hepsine gider; kimin okuduğunu görürsünüz.</div></div><button type="button" class="btn btn-primary btn-sm" onclick="openAnnModal()">+ Duyuru</button></div>`
+        : `<div class="ann-head"><div><div class="ann-h1">Duyurular</div><div class="ann-h2">Yönetimden gelen duyurular</div></div></div>`;
+      if (!list.length) { root.innerHTML = head + `<div class="ann-empty">${isP ? "Henüz duyuru yok. «+ Duyuru» ile ilk duyurunuzu paylaşın." : "Henüz duyuru yok."}</div>`; syncAnnDot(); return; }
+      const rows = list.map(a => {
+        const isNew = !isP && !readMap[a.id];
+        let foot = "";
+        if (isP) {
+          const readN = staff.filter(u => u.annRead && u.annRead[a.id]).length;
+          foot = `<div class="ann-foot"><button type="button" class="ann-rcpt" onclick="openAnnReceipts('${a.id}')">👁 ${readN}/${staff.length} okudu</button><span class="ann-sp"></span><button type="button" class="ann-act" onclick="annTogglePin('${a.id}')">${a.pinned ? "Sabitlemeyi kaldır" : "Sabitle"}</button><button type="button" class="ann-act" onclick="openAnnModal('${a.id}')">Düzenle</button><button type="button" class="ann-act ann-del" onclick="deleteAnn('${a.id}')">Sil</button></div>`;
+        }
+        return `<div class="ann-row${a.pinned ? " pinned" : ""}${isNew ? " unread" : ""}"><div class="ann-ic">${a.pinned ? "📌" : "📢"}</div><div class="ann-main"><div class="ann-tline"><span class="ann-title">${escHtml(a.title || "Duyuru")}</span>${isNew ? '<span class="ann-new">Yeni</span>' : ""}</div><div class="ann-meta">${escHtml(annWhen(a.createdAt))}${a.updatedAt ? " · düzenlendi" : ""}</div><div class="ann-text">${escHtml(a.text || "")}</div>${foot}</div></div>`;
+      }).join("");
+      root.innerHTML = head + `<div class="ann-list">${rows}</div>`;
+      if (!isP) annMarkAllRead(list);
+      syncAnnDot();
+    }
+    async function annMarkAllRead(list) {
+      const me = annMe();
+      if (!me || currentUser?.role !== "calisan") return;
+      const r = me.annRead || {};
+      const add = {};
+      list.forEach(a => { if (!r[a.id]) add[a.id] = new Date().toISOString(); });
+      if (!Object.keys(add).length) return;
+      me.annRead = { ...r, ...add };
+      if (currentUser !== me) currentUser.annRead = me.annRead;
+      try { await fsSetDoc("users", me.id, { annRead: add }, { merge: true }); } catch (e) { console.warn("[ann] okundu yazılamadı", e && e.code); }
+      syncAnnDot();
+    }
+    function openAnnModal(id) {
+      if (currentUser?.role !== "patron") return;
+      const a = id ? annList().find(x => x.id === id) : null;
+      openModal(a ? "Duyuruyu düzenle" : "Yeni duyuru", `
+        <div class="field"><label>Başlık</label><input type="text" id="ann-title" maxlength="80" placeholder="Örn. Cumartesi toplantısı" value="${escHtml((a && a.title) || "")}"/></div>
+        <div class="field"><label>Metin</label><textarea id="ann-text" rows="5" maxlength="1500" placeholder="Duyurunun ayrıntıları">${escHtml((a && a.text) || "")}</textarea></div>
+        <label class="ann-chk"><input type="checkbox" id="ann-pin" ${a && a.pinned ? "checked" : ""}/> 📌 En üste sabitle</label>
+        <label class="ann-chk"><input type="checkbox" id="ann-push" ${a ? "" : "checked"}/> 🔔 Personele bildirim gönder</label>`, () => submitAnn(id || ""));
+      setTimeout(() => document.getElementById("ann-title")?.focus(), 60);
+    }
+    async function submitAnn(id) {
+      const title = String(document.getElementById("ann-title")?.value || "").trim();
+      const text = String(document.getElementById("ann-text")?.value || "").trim();
+      const pinned = !!document.getElementById("ann-pin")?.checked;
+      const push = !!document.getElementById("ann-push")?.checked;
+      if (!title) { showToast("Başlık girin", "warn"); return false; }
+      if (!text) { showToast("Metin girin", "warn"); return false; }
+      const list = annList();
+      const now = new Date().toISOString();
+      let a;
+      if (id) { a = list.find(x => x.id === id); if (!a) return true; Object.assign(a, { title, text, pinned, updatedAt: now }); }
+      else { a = { id: "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), title, text, pinned, createdAt: now, by: currentUser.id || "" }; list.unshift(a); }
+      const ok = await annSaveList(list);
+      if (!ok) return false;
+      if (push) {
+        try {
+          const res = await enqueueUserNotifs(annRecipients().map(u => ({ userId: u.id, title: "📢 " + title, body: text.slice(0, 160), tag: "ct-ann-" + a.id, kind: "announcement", id: "ann-" + a.id + "-" + u.id + (id ? "-" + Date.now().toString(36) : "") })));
+          showToast(`Duyuru yayınlandı · ${res.ok} kişiye bildirim`, "success");
+        } catch (e) { showToast("Duyuru yayınlandı (bildirim gönderilemedi)", "warn"); }
+      } else showToast(id ? "Duyuru güncellendi" : "Duyuru yayınlandı", "success");
+      renderAnnouncementsPage();
+      return true;
+    }
+    async function annTogglePin(id) {
+      const list = annList(); const a = list.find(x => x.id === id); if (!a) return;
+      a.pinned = !a.pinned;
+      await annSaveList(list); renderAnnouncementsPage();
+    }
+    async function deleteAnn(id) {
+      if (!confirm("Bu duyuru silinsin mi?")) return;
+      await annSaveList(annList().filter(x => x.id !== id));
+      showToast("Duyuru silindi", "success");
+      renderAnnouncementsPage();
+    }
+    function openAnnReceipts(id) {
+      const a = annList().find(x => x.id === id); if (!a) return;
+      const staff = annRecipients();
+      const read = staff.filter(u => u.annRead && u.annRead[id]).sort((x, y) => String(x.annRead[id]).localeCompare(String(y.annRead[id])));
+      const unread = staff.filter(u => !(u.annRead && u.annRead[id]));
+      const row = (u, sub) => `<div class="ann-rc-row"><div class="lv-av" style="background:${(u.color || userAvatar(u.name || "P"))}22;color:${u.color || userAvatar(u.name || "P")}">${escHtml(String(u.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase())}</div><div style="flex:1;min-width:0;"><b>${escHtml(u.name || "")}</b><small>${sub}</small></div></div>`;
+      openModal("Okundu bilgisi", `<div class="ann-rc-h">✅ Okuyanlar (${read.length})</div>${read.map(u => row(u, escHtml(annWhen(u.annRead[id])))).join("") || '<div class="ann-empty">Henüz kimse okumadı.</div>'}
+        <div class="ann-rc-h" style="margin-top:14px;">⏳ Okumayanlar (${unread.length})</div>${unread.map(u => row(u, "Okumadı")).join("") || '<div class="ann-empty">Herkes okudu 🎉</div>'}`, () => true);
+      try { const ft = document.querySelector("#modal-container .modal-footer"); if (ft) { ft.querySelector(".btn-secondary")?.remove(); const b = ft.querySelector(".btn-primary"); if (b) b.textContent = "Tamam"; } } catch (e) {}
+    }
+    setInterval(() => { try { syncAnnDot(); if (currentPage === "announcements" && currentUser?.role === "patron" && !document.querySelector("#modal-container .modal-overlay")) renderAnnouncementsPage(); } catch (e) {} }, 30000);
     function launchApp() {
+      setTimeout(() => { try { syncAnnDot(); } catch (e) {} }, 4000);
+      try { applyAnimLevel(); } catch (e) {}
+      setTimeout(() => { try { syncOfflineScanPill(); void lpFlushOfflineScans(); } catch (e) {} }, 3000);
+      try { if (!window.__inlineWidgetHost) lpPrefsRestoreFromUser(); } catch (e) {}
       if (window.__inlineWidgetHost) {
         try { if (!checkCompanyAccessOrBlock()) currentUser = null; } catch (e) {}
         try { persistSessionForInlineWidget(); } catch (e) {}
@@ -20979,6 +21489,8 @@ service cloud.firestore {
         document.getElementById("nav-pa-settings")?.classList.add("active");
       } else if (page === "employee-edit") {
         document.getElementById("nav-employees")?.classList.add("active");
+      } else if (page === "announcements") {
+        document.getElementById(currentUser?.role === "patron" ? "nav-announcements" : "nav-announcements-w")?.classList.add("active");
       } else if (page === "worker-notifications") {
         document.getElementById(currentUser?.role === "patron" ? "nav-patron-notifications" : "nav-worker-notifications")?.classList.add("active");
       } else {
@@ -21002,6 +21514,7 @@ service cloud.firestore {
         requests: "Bekleyen İstekler",
         "my-requests": "Taleplerim",
         "worker-notifications": "Bildirimler",
+        announcements: "Duyurular",
         "my-shifts": "Haftalık Vardiyalarım",
         "my-hours": "Çalışma Analizi",
         "my-perf": "Performansım",
@@ -21026,6 +21539,7 @@ service cloud.firestore {
         requests: "Çalışan taleplerini onayla veya reddet",
         "my-requests": "Gönderdiğin talepler",
         "worker-notifications": "Giriş/çıkış ve talep özetin",
+        announcements: "Şirket duyuru panosu",
         "my-shifts": "Haftaya göre planlı vardiya ve izin özeti (salt okunur)",
         "my-hours": "İşyerinde geçirdiğin süre — gün, hafta ve ay özeti",
         "my-perf": "Bu ayki puanın",
@@ -21073,6 +21587,7 @@ service cloud.firestore {
       else if (page === "analytics") { closePanel(); renderAnalyticsPage(); }
       else if (page === "costs") { closePanel(); renderCostPage(); }
       else if (page === "documents") { closePanel(); renderDocumentsPage(); }
+      else if (page === "announcements") { closePanel(); renderAnnouncementsPage(); }
       else if (page === "live-location") { closePanel(); renderLiveLocationPage(); }
       else if (page === "platform-admin") renderPlatformAdminPage();
       else if (page === "settings") loadSettingsPage();
@@ -25655,6 +26170,7 @@ service cloud.firestore {
 
     function renderTodayPage() {
       try { syncHelpBanner(); } catch (e) {}
+      try { renderTodayLiveBoard(); } catch (e) { console.warn("today board", e); }
       if (currentUser?.role === "calisan" && canManageCompanyToday()) {
         const tsel = document.getElementById("today-worker-sel");
         if (tsel && !tsel.options.length) populateTodayWorkerSelect();
@@ -27710,6 +28226,25 @@ service cloud.firestore {
       const tb = document.getElementById("top-bar-title");
       if (tb) tb.textContent = "Personel Düzenle";
       root.innerHTML = buildEmployeeEditFormHtml(w, uid);
+      try { renderStaffNotes(uid); } catch (e) {}
+      try {
+        const av = document.getElementById("emp-edit-avatar");
+        if (av) {
+          const c = w.color || userAvatar(w.name || "P");
+          av.textContent = String(w.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
+          av.style.background = c + "22"; av.style.color = c;
+        }
+        const icons = [["Temel", "👤"], ["Ücret", "💰"], ["İzin", "🌴"], ["Giriş", "🔐"], ["Avans", "💸"], ["İş kaydı", "📄"], ["menüsü", "🧭"], ["Patron Bildirim", "📣"], ["Bildirim", "🔔"], ["Yönetici", "🛡️"]];
+        root.querySelectorAll(".emp-edit-section-hd").forEach(hd => {
+          if (hd.querySelector(".emp-sec-ic")) return;
+          const t = hd.textContent || "";
+          const hit = icons.find(([k]) => t.includes(k));
+          const ic = document.createElement("span");
+          ic.className = "emp-sec-ic";
+          ic.textContent = hit ? hit[1] : "⚙️";
+          hd.insertBefore(ic, hd.firstChild);
+        });
+      } catch (e) {}
       empRateScopeUpdate();
       syncPayWoffScopePanel();
     }
@@ -28885,10 +29420,12 @@ service cloud.firestore {
     }
     function perfHelpRowsHtml(list) {
       if (!list.length) return `<div class="pf-empty">Bu ay yardım kaydı yok.</div>`;
+      const ed = canEditHelpVisits();
       return `<div class="pf-day">${list.map(r => {
         const hrs = helpVisitHoursText(r);
         const st = r.status === "approved" ? `<span style="color:var(--green)">+${Math.round(Number(r.pts) || 0)}</span>` : `<span style="color:var(--text3)">onay bekliyor</span>`;
-        return `<div class="pf-it"><span class="pf-dot p">🤝</span><div class="pf-it-body"><div class="pf-it-crit">${escHtml(fmtDateTR(r.dateKey) || r.dateKey)}</div><div class="pf-it-note">${escHtml(helpVisitRangeText(r))}${hrs ? " · " + escHtml(hrs) : ""}</div></div><span class="pf-it-pts">${st}</span></div>`;
+        const acts = ed && r.status === "approved" ? `<div class="pf-help-acts"><button type="button" onclick="openEditHelpVisitModal('${escHtml(r.id)}')">Düzenle</button><button type="button" class="danger" onclick="cancelHelpVisit('${escHtml(r.id)}')">İptal</button></div>` : "";
+        return `<div class="pf-it"><span class="pf-dot p">🤝</span><div class="pf-it-body"><div class="pf-it-crit">${escHtml(fmtDateTR(r.dateKey) || r.dateKey)}</div><div class="pf-it-note">${escHtml(helpVisitRangeText(r))}${hrs ? " · " + escHtml(hrs) : ""}</div>${acts}</div><span class="pf-it-pts">${st}</span></div>`;
       }).join("")}</div>`;
     }
     function perfHelpAnalysisHtml(workers, year, month) {
@@ -29254,68 +29791,62 @@ service cloud.firestore {
       perfRulesOpen = !perfRulesOpen;
       renderAnalyticsPage();
     }
-    function perfField(id, label, value, min, max, unit, step) {
-      return `<label class="perf-field"><span>${escHtml(label)}</span><span class="perf-field-in"><input id="${id}" type="number" min="${min}" max="${max}" step="${step || 1}" value="${value}"/><em>${escHtml(unit)}</em></span></label>`;
+    function perfField(id, label, value, min, max, unit, step, desc) {
+      return `<label class="perf-field pr-row"><span class="pr-txt"><b>${escHtml(label)}</b>${desc ? `<small>${escHtml(desc)}</small>` : ""}</span><span class="perf-field-in"><input id="${id}" type="number" min="${min}" max="${max}" step="${step || 1}" value="${value}"/><em>${escHtml(unit)}</em></span></label>`;
     }
     function perfRulesPanel(limits) {
-      if (!canEditPerformance()) {
-        return `<div class="perf-ledger-sub" style="margin-top:10px;">Geç ${limits.late} dk · Erken ${limits.early} dk · Talep ${limits.requests} · FM telafi ${limits.otRecoverMin ? limits.otRecoverMin + " dk/puan" : "kapalı"} · Artı +${limits.otCap}</div>`;
-      }
-      if (!perfRulesOpen) {
-        return `<div class="perf-ledger-sub" style="margin-top:10px;">Geç ${limits.late} dk · Erken ${limits.early} dk · Talep ${limits.requests} · Gelmeme en az ${limits.missFloor} · FM telafi ${limits.otRecoverMin ? limits.otRecoverMin + " dk = 1 puan" : "kapalı"} · Artı +${limits.otCap}</div>`;
-      }
-      return `
-        <div class="perf-rules">
-          <div class="perf-rule-group">
-            <div class="perf-rule-title">Tolerans</div>
-            ${perfField("perf-late-limit", "Geç kalma", limits.late, 0, 180, "dk")}
-            ${perfField("perf-early-limit", "Erken çıkış", limits.early, 0, 180, "dk")}
-            ${perfField("perf-request-limit", "Ücretsiz talep", limits.requests, 0, 30, "adet")}
-          </div>
-          <div class="perf-rule-group">
-            <div class="perf-rule-title">Aşım ölçeği</div>
-            ${perfField("perf-late-base", "İlk düşüm", limits.lateBase, 0, 15, "puan")}
-            ${perfField("perf-late-step", "Her adım", limits.lateStep, 5, 120, "dk")}
-            ${perfField("perf-late-cap", "Geç kalma tavanı", limits.lateCap, 0, 30, "puan")}
-            ${perfField("perf-early-cap", "Erken çıkış tavanı", limits.earlyCap, 0, 30, "puan")}
-          </div>
-          <div class="perf-rule-group">
-            <div class="perf-rule-title">Gün ve iş</div>
-            ${perfField("perf-miss-floor", "Gelmeme tabanı", limits.missFloor, 1, 40, "puan")}
-            ${perfField("perf-short-light", "Kısa eksik süre", limits.shortLight, 0, 30, "puan")}
-            ${perfField("perf-short-heavy", "Uzun eksik süre", limits.shortHeavy, 0, 40, "puan")}
-            ${perfField("perf-short-hours", "Uzun eksik eşiği", limits.shortHours, 0.2, 12, "sa", "0.1")}
-            ${perfField("perf-open-cost", "Çıkış unutulmuş", limits.openCost, 0, 30, "puan")}
-            ${perfField("perf-task-cost", "Açık görev", limits.taskCost, 0, 30, "puan")}
-            ${perfField("perf-week-cost", "Haftalık açık görev", limits.weekCost, 0, 30, "puan")}
-            ${perfField("perf-req-cost", "Ek talep", limits.reqCost, 0, 30, "puan")}
-          </div>
-          <div class="perf-rule-group">
-            <div class="perf-rule-title">Fazla mesai telafisi</div>
-            ${perfField("perf-ot-recover-min", "Kaç dk FM = 1 puan telafi", limits.otRecoverMin, 0, 240, "dk")}
-            ${perfField("perf-ot-per-hour", "Kalan FM saatte artı", limits.otPerHour, 0, 10, "puan", "0.1")}
-            ${perfField("perf-ot-cap", "Artı tavanı", limits.otCap, 0, 20, "puan")}
-          </div>
-          <div class="perf-rule-group">
-            <div class="perf-rule-title">Yardıma gelme</div>
-            ${perfField("perf-help-pts", "Yardım başına artı puan", getHelpVisitPoints(), 1, 20, "puan")}
-            <div class="perf-ledger-sub">Onaylarken bu puanı kişiye göre değiştirebilirsiniz.</div>
-          </div>
-          <div class="perf-rule-group pf-crit-group">
-            <div class="perf-rule-title">Kriterler (artı ve eksi için aynı liste)</div>
+      const fm = limits.otRecoverMin ? limits.otRecoverMin + " dk fazla mesai = 1 puan telafi" : "fazla mesai telafisi kapalı";
+      const summary = [
+        ["⏰", "Geç kalma", limits.late + " dk'ya kadar puan düşmez. Fazlası: " + limits.lateBase + " puan + her " + limits.lateStep + " dk için 1 puan (en çok " + limits.lateCap + ")."],
+        ["🚪", "Erken çıkış", limits.early + " dk'ya kadar puan düşmez. Fazlası geç kalma gibi hesaplanır (en çok " + limits.earlyCap + ")."],
+        ["❌", "Gelmeme", "Planlı olup gelinmeyen her gün en az " + limits.missFloor + " puan düşer."],
+        ["📝", "Talepler", "Ayda " + limits.requests + " talep ücretsiz; sonrakilerin her biri " + limits.reqCost + " puan."],
+        ["➕", "Fazla mesai", fm + "; kalan saat başına +" + limits.otPerHour + " (en çok +" + limits.otCap + ")."],
+        ["🤝", "Yardıma gelme", "Her yardım kaydı +" + getHelpVisitPoints() + " puan."],
+      ];
+      const summaryHtml = `<div class="pr-intro">Her personelin aylık puanı <b>100</b> ile başlar. Aşağıdaki kurallar puanı düşürür ya da artırır; değerlendirme artı/eksileri de eklenir.</div>
+        <div class="pr-sum">${summary.map(([ic, t, d]) => `<div class="pr-sum-row"><span class="pr-ic">${ic}</span><div><b>${escHtml(t)}</b><small>${escHtml(d)}</small></div></div>`).join("")}</div>`;
+      if (!canEditPerformance() || !perfRulesOpen) return summaryHtml;
+      const grp = (title, hint, body) => `<div class="perf-rule-group pr-grp"><div class="perf-rule-title">${title}</div>${hint ? `<div class="pr-hint">${hint}</div>` : ""}${body}</div>`;
+      return summaryHtml + `
+        <div class="perf-rules pr-edit">
+          ${grp("⏰ Saate uyma", "Toleransı aşan dakikalar puan düşürür.",
+            perfField("perf-late-limit", "Geç kalma toleransı", limits.late, 0, 180, "dk", 1, "Bu kadar dakikaya kadar geç gelmek puan düşürmez.")
+            + perfField("perf-early-limit", "Erken çıkış toleransı", limits.early, 0, 180, "dk", 1, "Vardiya bitmeden bu kadar erken çıkmak puan düşürmez.")
+            + perfField("perf-late-base", "İlk ceza", limits.lateBase, 0, 15, "puan", 1, "Tolerans aşılır aşılmaz düşen puan.")
+            + perfField("perf-late-step", "Ek ceza aralığı", limits.lateStep, 5, 120, "dk", 1, "Toleransın üstündeki her bu kadar dakika için 1 puan daha düşer.")
+            + perfField("perf-late-cap", "Geç kalma en fazla", limits.lateCap, 0, 30, "puan", 1, "Bir günde geç kalmadan düşebilecek en yüksek puan.")
+            + perfField("perf-early-cap", "Erken çıkış en fazla", limits.earlyCap, 0, 30, "puan", 1, "Bir günde erken çıkıştan düşebilecek en yüksek puan."))}
+          ${grp("📅 Devam ve eksik süre", "",
+            perfField("perf-miss-floor", "Gelmeme cezası (en az)", limits.missFloor, 1, 40, "puan", 1, "Planlı günde hiç gelinmezse düşen puan. Ayda az planlı gün varsa ceza otomatik büyür.")
+            + perfField("perf-short-hours", "Uzun eksik sınırı", limits.shortHours, 0.2, 12, "sa", "0.1", "Planlanandan bu kadar saatten fazla eksik çalışılırsa «uzun eksik» sayılır.")
+            + perfField("perf-short-light", "Kısa eksik cezası", limits.shortLight, 0, 30, "puan", 1, "Sınırın altında eksik çalışılan gün için düşen puan.")
+            + perfField("perf-short-heavy", "Uzun eksik cezası", limits.shortHeavy, 0, 40, "puan", 1, "Sınırın üstünde eksik çalışılan gün için düşen puan.")
+            + perfField("perf-open-cost", "Çıkış unutma", limits.openCost, 0, 30, "puan", 1, "Çıkış okutulmadan açık kalan her vardiya için düşen puan."))}
+          ${grp("✅ Görev ve talepler", "",
+            perfField("perf-task-cost", "Yapılmayan günlük görev", limits.taskCost, 0, 30, "puan", 1, "Tamamlanmadan kalan her görev için düşen puan.")
+            + perfField("perf-week-cost", "Yapılmayan haftalık görev", limits.weekCost, 0, 30, "puan", 1, "Haftalık planda tamamlanmayan her görev için düşen puan.")
+            + perfField("perf-request-limit", "Ücretsiz talep sayısı", limits.requests, 0, 30, "adet", 1, "Ay içinde bu kadar talep (izin, saat düzeltme vb.) puan düşürmez.")
+            + perfField("perf-req-cost", "Fazladan talep cezası", limits.reqCost, 0, 30, "puan", 1, "Ücretsiz sayının üstündeki her talep için düşen puan."))}
+          ${grp("➕ Artı puanlar", "Fazla mesai önce aynı günün geç kalma/erken çıkış cezasını kapatır, kalan saat artı puan yazar.",
+            perfField("perf-ot-recover-min", "Telafi oranı", limits.otRecoverMin, 0, 240, "dk", 1, "Kaç dakika fazla mesai 1 ceza puanını siler. 0 = telafi kapalı.")
+            + perfField("perf-ot-per-hour", "Fazla mesai artısı", limits.otPerHour, 0, 10, "puan", "0.1", "Telafiden sonra kalan her fazla mesai saati için eklenen puan.")
+            + perfField("perf-ot-cap", "Artı puan sınırı", limits.otCap, 0, 20, "puan", 1, "Fazla mesaiden ayda en fazla eklenebilecek puan.")
+            + perfField("perf-help-pts", "Yardıma gelme", getHelpVisitPoints(), 1, 20, "puan", 1, "Vardiya dışında yardıma gelen personele her kayıt için eklenen puan."))}
+          <div class="perf-rule-group pr-grp pf-crit-group">
+            <div class="perf-rule-title">🏷️ Değerlendirme kriterleri</div>
+            <div class="pr-hint">Elle artı/eksi verirken seçilen başlıklar. Adını ve açıklamasını değiştirebilir, ↑ ↓ ile sıralayabilir, × ile silebilirsiniz. Eski kayıtlar verildiği andaki adıyla kalır.</div>
             <div id="perf-crit-rows">${getPerfCrits().map(perfCritRowHtml).join("")}</div>
-            <div class="perf-ledger-sub">Adı ve açıklamayı değiştirebilir, ↑ ↓ ile sıralayabilir, × ile silebilirsiniz. Eski kayıtlar verildiği andaki adıyla kalır. Saate uyma otomatik, yardıma gelme QR ile çalışmaya devam eder.</div>
             <button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="perfCritAddRow()">+ Kriter ekle</button>
           </div>
-          <div class="perf-rule-group pf-grade-group">
-            <div class="perf-rule-title">Dereceler (isim ve alt puan)</div>
+          <div class="perf-rule-group pr-grp pf-grade-group">
+            <div class="perf-rule-title">🎖️ Dereceler</div>
+            <div class="pr-hint">Her satır: bu puan ve üstü bu isimle gösterilir. En alttaki satır her zaman 0'dan başlar. Örn. 0 · Zayıf, 50 · Orta, 80 · Çok iyi.</div>
             <div id="perf-grades-rows">${perfGradeRowsHtml()}</div>
-            <div class="perf-ledger-sub">Her satır: bu puan ve üstü bu isimle gösterilir. En alttaki satır her zaman 0'dan başlar. Örn. 0 · Zayıf, 50 · Orta, 80 · Çok iyi.</div>
             <button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="perfGradeAddRow()">+ Derece ekle</button>
           </div>
         </div>
-        <div class="perf-ledger-sub" style="margin-top:8px;">Aynı gün fazla mesai önce o günün geç kalma/erken çıkış eksiğini kapatır (0 dk = telafi kapalı). Kalan saat artı puan yazar. Giriş-çıkış adedi puan yazmaz.</div>
-        <div style="margin-top:10px;"><button type="button" class="btn btn-primary btn-sm" onclick="savePerfLimits()">Kuralları kaydet</button></div>`;
+        <div class="pr-save"><button type="button" class="btn btn-primary" onclick="savePerfLimits()">Kuralları kaydet</button></div>`;
     }
     function perfPersonDetail(s, bare) {
       return `<div class="perf-detail${bare ? " bare" : ""}" onclick="event.stopPropagation()">${perfLedgerHtml(s.cuts)}<ul class="perf-notes" style="margin-top:12px;">${perfNotes(s).map(n => `<li>${escHtml(n)}</li>`).join("")}</ul>${perfDayReport(s, true)}</div>`;
@@ -31998,6 +32529,8 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     }
 
     function loadSettingsPage() {
+      try { renderAnimSettings(); } catch (e) {}
+      try { renderFontSettings(); } catch (e) {}
       if (currentUser?.role === "platformAdmin") {
         clearPasswordChangeFields();
         setTimeout(clearPasswordChangeFields, 0);
@@ -32695,7 +33228,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           <div class="field"><label>Vardiya Bitişi</label><input type="time" id="tpl-end" value="${t?.endTime||""}"/></div>
         </div>
         ${qrLocTplFieldHtml(t)}<div class="field"><label>Günlük Beklenen Çalışma (saat)</label><input type="number" id="tpl-hours" min="0" max="24" step="0.5" value="${t?.expectedHours??8}"/></div>
-        <div class="field">
+        <div class="field" style="display:none" aria-hidden="true">
           <label>Aşamalı görev</label>
           <div style="font-size:11px;color:var(--text3);margin:-2px 0 8px;line-height:1.45;">Bu vardiyayı alan personel durakları sırayla üstlenir. Saat yazılırsa o saatte hatırlatma gider. Hazır rota seçince duraklar buraya gelir.</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
@@ -33681,7 +34214,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     }
     function qrLocTplFieldHtml(t) {
       const locs = getQrLocations();
-      if (!locs.length) return "";
+      if (!locs.length) return '<div class="field"><label>Giriş/çıkış QR konumu</label><div style="font-size:11px;color:var(--text3);">Konum QR kodu yok. QR sayfasından «Konum QR kodu ekle» ile oluşturabilirsiniz.</div></div>';
       const cur = String(t?.qrLocId || "");
       return '<div class="field"><label>Giriş/çıkış QR konumu</label><select id="tpl-qrloc" style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:9px;color:var(--text);padding:10px 12px;">'
         + '<option value="">Tüm QR kodları geçerli</option>'
@@ -33700,42 +34233,82 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       }
       card.style.display = patronCard.style.display;
       const locs = getQrLocations();
-      const tpls = (getSettings().shiftTemplates || []).filter(t => t && t.qrLocId && t.type !== "daily");
+      const allTpls = (getSettings().shiftTemplates || []).filter(t => t && t.type !== "daily");
+      const tpls = allTpls.filter(t => t.qrLocId);
+      const typeLbl = t => t.type === "weekly" ? "Haftalık tekrar" : t.type === "monthly" ? "Aylık" : t.type === "weekplan" ? "Hafta planı" : "Şablon";
+      const locOpts = cur => '<option value="">Tüm QR kodları</option>' + locs.map(l => '<option value="' + escHtml(l.id) + '"' + (l.id === cur ? " selected" : "") + '>' + escHtml(l.name || "Konum") + '</option>').join("");
       card.innerHTML = '<div class="section-hd">Konum QR kodları</div>'
-        + '<p style="font-size:12px;color:var(--text3);line-height:1.5;margin:0 0 10px;">Farklı giriş noktaları için ayrı QR kodları oluşturun ve vardiya şablonlarına atayın. Vardiyası değişen personel yalnızca yeni vardiyasının QR kodunu okutabilir.</p>'
-        + (locs.length ? locs.map(l => {
+        + '<p class="qrl-hint">Farklı giriş noktaları için ayrı QR kodları oluşturun ve vardiyalara atayın. Vardiyası değişen personel yalnızca yeni vardiyasının QR kodunu okutabilir.</p>'
+        + (locs.length ? '<div class="qrl-list">' + locs.map(l => {
             const used = tpls.filter(t => t.qrLocId === l.id).map(t => t.name || "Vardiya");
-            return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:10px;">'
-              + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><b>' + escHtml(l.name || "Konum") + '</b>'
-              + '<span><button type="button" class="btn btn-secondary btn-sm" onclick="renameQrLocation(\'' + l.id + '\')">Ad</button> <button type="button" class="btn btn-secondary btn-sm" onclick="deleteQrLocation(\'' + l.id + '\')">Sil</button></span></div>'
-              + '<div style="font-size:11px;color:var(--text3);margin:4px 0 8px;">' + (used.length ? "Vardiyalar: " + escHtml(used.join(", ")) : "Henüz vardiyaya atanmadı (Vardiya şablonu › QR konumu)") + '</div>'
-              + '<div style="display:flex;gap:10px;flex-wrap:wrap;">'
-              + '<div style="text-align:center;"><canvas class="qr-loc-canvas" data-loc="' + l.id + '" data-dir="in" width="200" height="200" style="width:150px;height:150px;background:#fff;border-radius:8px;"></canvas><div style="font-size:11px;">Giriş</div></div>'
-              + '<div style="text-align:center;"><canvas class="qr-loc-canvas" data-loc="' + l.id + '" data-dir="out" width="200" height="200" style="width:150px;height:150px;background:#fff;border-radius:8px;"></canvas><div style="font-size:11px;">Çıkış</div></div>'
-              + '</div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px;" onclick="downloadQrLocation(\'' + l.id + '\')">QR kodlarını indir</button></div>';
-          }).join("") : '<div style="font-size:12px;color:var(--text3);margin-bottom:8px;">Henüz konum QR kodu yok.</div>')
-        + '<button type="button" class="btn btn-primary btn-sm" onclick="addQrLocation()">+ Konum QR kodu ekle</button>';
+            return '<div class="qrl-row">'
+              + '<div class="qrl-row-hd"><div class="qrl-ic">📍</div><div style="flex:1;min-width:0;"><div class="qrl-name">' + escHtml(l.name || "Konum") + '</div>'
+              + '<div class="qrl-sub">' + (used.length ? "Vardiyalar: " + escHtml(used.join(", ")) : "Henüz vardiyaya atanmadı") + '</div></div>'
+              + '<button type="button" class="qrl-link" onclick="renameQrLocation(\'' + l.id + '\')">Ad</button><button type="button" class="qrl-link danger" onclick="deleteQrLocation(\'' + l.id + '\')">Sil</button></div>'
+              + '<div class="qrl-codes">'
+              + '<div><canvas class="qr-loc-canvas" data-loc="' + l.id + '" data-dir="in" width="200" height="200"></canvas><span>Giriş</span></div>'
+              + '<div><canvas class="qr-loc-canvas" data-loc="' + l.id + '" data-dir="out" width="200" height="200"></canvas><span>Çıkış</span></div>'
+              + '</div><button type="button" class="qrl-link" style="margin-left:0;" onclick="downloadQrLocation(\'' + l.id + '\')">⬇ QR kodlarını indir</button></div>';
+          }).join("") + '</div>' : '<div class="qrl-empty">Henüz konum QR kodu yok.</div>')
+        + '<button type="button" class="btn btn-primary btn-sm" style="margin-top:10px;" onclick="addQrLocation()">+ Konum QR kodu ekle</button>'
+        + (locs.length ? '<div class="section-hd" style="margin-top:18px;">Vardiyalara ata</div>'
+          + (allTpls.length ? '<div class="qrl-list">' + allTpls.map(t => '<div class="qrl-assign">'
+              + '<span class="qrl-dot" style="background:' + escHtml(t.color || "#f5a623") + ';"></span>'
+              + '<div style="flex:1;min-width:0;"><div class="qrl-name">' + escHtml(t.name || "Vardiya") + '</div><div class="qrl-sub">' + escHtml(typeLbl(t)) + ' · ' + escHtml((t.startTime || "") + (t.endTime ? "–" + t.endTime : "")) + '</div></div>'
+              + '<select class="qrl-sel" onchange="assignQrLocToTemplate(\'' + escHtml(t.id) + '\', this.value)">' + locOpts(String(t.qrLocId || "")) + '</select></div>').join("") + '</div>'
+            : '<div class="qrl-empty">Önce Vardiya Planı\'ndan vardiya şablonu oluşturun.</div>')
+          : '');
       card.querySelectorAll(".qr-loc-canvas").forEach(cv => {
         const line = buildLocationQrLine(comp.id, cv.dataset.dir, epoch, branchId, cv.dataset.loc);
         void drawClockQrOnCanvas(cv, line);
       });
     }
-    function saveQrLocations(list) {
+    async function saveQrLocations(list) {
       const comp = getCompany();
-      if (!comp) return;
+      if (!comp) return false;
       ensureCompanyBranches(comp);
       const branch = getBranchById(getEffectiveBranchId());
       if (branch) {
         if (!branch.settings) branch.settings = {};
         branch.settings.qrLocations = list;
       } else {
+        if (!comp.settings) comp.settings = {};
         comp.settings.qrLocations = list;
       }
-      saveSettings();
+      localCacheSave();
+      let ok = true;
+      try { await fsSetDoc("companies", comp.id, comp); } catch (e) { ok = false; console.warn("qrLocations save", e); }
+      if (!ok) showToast("QR konumu kaydedilemedi, bağlantıyı kontrol edin", "err");
+      renderQRPage();
+      return ok;
+    }
+    /** QR sayfasından tekrarlayan vardiya şablonuna konum ata */
+    async function assignQrLocToTemplate(tplId, locId) {
+      const st = getSettings();
+      const t = (st.shiftTemplates || []).find(x => x && x.id === tplId);
+      if (!t) { showToast("Şablon bulunamadı", "warn"); return; }
+      t.qrLocId = String(locId || "");
+      // Bu şablondan üretilmiş günlük kopyalar da aynı konumu taşısın
+      (st.shiftTemplates || []).forEach(x => {
+        if (x && x.type === "daily" && x.name === t.name && x.startTime === t.startTime && (x.endTime || "") === (t.endTime || "")) x.qrLocId = t.qrLocId;
+      });
+      localCacheSave();
+      try { await saveSettings(); showToast(locId ? "QR konumu vardiyaya atandı ✓" : "Vardiyanın QR konumu kaldırıldı"); }
+      catch (e) { showToast("Kaydedilemedi", "err"); }
       renderQRPage();
     }
-    function addQrLocation() {
-      const name = String(prompt("Konum adı (örn. Depo girişi, 2. Şube kapısı):") || "").trim();
+    function qrLocNameModal(title, cur, onOk) {
+      openModal(title, '<div class="field"><label>Konum adı</label><input id="qrloc-name" maxlength="40" placeholder="örn. Depo girişi, Arka kapı" value="' + escHtml(cur || "") + '"/></div>', () => {
+        const v = String(document.getElementById("qrloc-name")?.value || "").trim();
+        if (!v) { showToast("Konum adı yazın", "warn"); return false; }
+        onOk(v.slice(0, 40));
+        return true;
+      });
+      setTimeout(() => { try { document.getElementById("qrloc-name")?.focus(); } catch (e) {} }, 60);
+    }
+    function addQrLocation(nameArg) {
+      if (typeof nameArg !== "string") { qrLocNameModal("Yeni konum QR kodu", "", v => addQrLocation(v)); return; }
+      const name = nameArg.trim();
       if (!name) return;
       const list = getQrLocations().slice();
       list.push({ id: "loc" + genId().replace(/[^A-Za-z0-9]/g, "").slice(-8), name: name.slice(0, 40) });
@@ -33746,10 +34319,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       const list = getQrLocations().slice();
       const l = list.find(x => x.id === id);
       if (!l) return;
-      const name = String(prompt("Yeni ad:", l.name || "") || "").trim();
-      if (!name) return;
-      l.name = name.slice(0, 40);
-      saveQrLocations(list);
+      qrLocNameModal("Konum adını değiştir", l.name || "", v => { l.name = v; saveQrLocations(list); });
     }
     function deleteQrLocation(id) {
       if (!confirm("Bu konum QR kodu silinsin mi? Atandığı vardiyalarda tüm QR kodları yeniden geçerli olur.")) return;
@@ -34672,6 +35242,84 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       try { syncHelpBanner(); } catch (e) {}
       return { ok: true, req };
     }
+    function canEditHelpVisits() {
+      return currentUser?.role === "patron" || canEditPerformance() || canManageCompanyLeaves();
+    }
+    /** Yardım kaydı performans puanını kayıtla eşitle (pts=0 / iptal → kaldır) */
+    async function syncHelpVisitPerf(r, remove) {
+      const hk = String(r.dateKey || "").slice(0, 10);
+      if (!r.userId || !hk) return true;
+      return await perfAdjWrite(r.userId, hk, list => {
+        const rest = list.filter(e => !(e && e.reqId === r.id));
+        if (remove) return rest;
+        const old = list.find(e => e && e.reqId === r.id);
+        const pts = Math.max(1, Math.min(20, Math.round(Number(r.pts)) || PERF_HELP_PTS));
+        return [...rest, {
+          ...(old || { id: "pa" + genId(), sign: 1, crit: "yardim", src: "help", reqId: r.id }),
+          pts, note: helpPerfNote(r),
+          by: currentUser?.id || "", byName: currentUser?.name || "", at: new Date().toISOString(),
+        }];
+      });
+    }
+    function openEditHelpVisitModal(rid) {
+      if (!canEditHelpVisits()) return;
+      const r = getRequests().find(x => x && x.id === rid && x.type === "help_visit");
+      if (!r) { showToast("Kayıt bulunamadı", "warn"); return; }
+      const w = (DB.users || []).find(u => u.id === r.userId);
+      const st = r.startTime || r.time || "";
+      const pts = r.pts != null ? r.pts : getHelpVisitPoints();
+      openModal("Yardım kaydını düzenle", `
+        <div style="font-size:13px;color:var(--text2);margin-bottom:12px;">${escHtml(w?.name || "Personel")} · ${escHtml(fmtDateTR(r.dateKey) || r.dateKey || "")}</div>
+        <div class="two-col gap-10">
+          <div class="field"><label>Giriş saati</label><input type="time" id="hv-start" value="${escHtml(st)}"/></div>
+          <div class="field"><label>Çıkış saati</label><input type="time" id="hv-end" value="${escHtml(r.endTime || "")}"/></div>
+        </div>
+        <div class="field"><label>Puan (1–20)</label><input type="number" id="hv-pts" min="1" max="20" step="1" value="${escHtml(String(pts))}"/></div>
+        <div style="font-size:11px;color:var(--text3);line-height:1.45;">Çıkış boş bırakılırsa yardım devam ediyor sayılır. Kaydı tamamen geri almak için «İptal et»i kullanın.</div>`, async () => {
+        const ns = String(document.getElementById("hv-start")?.value || "").trim();
+        const ne = String(document.getElementById("hv-end")?.value || "").trim();
+        const np = Math.round(Number(document.getElementById("hv-pts")?.value));
+        if (!ns) { showToast("Giriş saatini girin", "warn"); return false; }
+        if (!Number.isFinite(np) || np < 1 || np > 20) { showToast("Puan 1–20 arası olmalı", "warn"); return false; }
+        const before = JSON.parse(JSON.stringify(r));
+        r.startTime = ns; r.time = ns; r.endTime = ne;
+        r.minutes = ne ? helpVisitMinutes(r) : null;
+        if (ne && !r.endedAt) r.endedAt = new Date().toISOString();
+        r.pts = np;
+        if (r.status !== "approved") { r.status = "approved"; r.resolvedAt = new Date().toISOString(); }
+        r.editedBy = currentUser?.id || ""; r.editedAt = new Date().toISOString();
+        try {
+          await fsSetDoc("requests", r.id, r);
+        } catch (e) {
+          Object.keys(r).forEach(k => delete r[k]); Object.assign(r, before);
+          showToast("Kaydedilemedi", "err"); return false;
+        }
+        localCacheSave();
+        const ok = await syncHelpVisitPerf(r, false);
+        if (ok) { r.perfOk = true; try { await fsSetDoc("requests", r.id, { perfOk: true }, { merge: true }); } catch (e) {} }
+        try { syncHelpBanner(); } catch (e) {}
+        showToast("Yardım kaydı güncellendi ✓");
+        try { refreshPageAfterBranchChange(); } catch (e) {}
+        return true;
+      });
+    }
+    async function cancelHelpVisit(rid) {
+      if (!canEditHelpVisits()) return;
+      const r = getRequests().find(x => x && x.id === rid && x.type === "help_visit");
+      if (!r) return;
+      if (!confirm("Bu yardım kaydı iptal edilsin mi? Verilen puan geri alınır.")) return;
+      const before = JSON.parse(JSON.stringify(r));
+      r.status = "rejected"; r.cancelled = true; r.cancelledAt = new Date().toISOString(); r.cancelledBy = currentUser?.id || "";
+      if (!r.endTime) { r.endTime = getNow(); r.minutes = helpVisitMinutes(r); }
+      try { await fsSetDoc("requests", r.id, r); }
+      catch (e) { Object.keys(r).forEach(k => delete r[k]); Object.assign(r, before); showToast("İptal edilemedi", "err"); return; }
+      localCacheSave();
+      await syncHelpVisitPerf(r, true);
+      try { syncHelpBanner(); } catch (e) {}
+      try { updateReqNotifDot(); } catch (e) {}
+      showToast("Yardım kaydı iptal edildi, puan geri alındı");
+      try { refreshPageAfterBranchChange(); } catch (e) {}
+    }
     function helpPerfNote(r) {
       const rng = helpVisitRangeText(r);
       const hrs = helpVisitHoursText(r);
@@ -34736,7 +35384,66 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         return true;
       });
     }
-    async function handleQRResult(raw) {
+    /* ═══ 1.1.33: internetsiz QR okutma kuyruğu ═══ */
+    function isLpOffline() { try { return navigator.onLine === false; } catch (e) { return false; } }
+    function lpOffQKey() { return "lp_offline_scans_" + (currentUser?.id || ""); }
+    function lpOffQList() { try { const a = JSON.parse(localStorage.getItem(lpOffQKey()) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+    function lpOffQSave(a) { try { localStorage.setItem(lpOffQKey(), JSON.stringify(a.slice(-30))); } catch (e) {} syncOfflineScanPill(); }
+    function lpOfflineEnqueue(raw, dateKey, hhmm) {
+      const a = lpOffQList();
+      const last = a[a.length - 1];
+      // Aynı kodun art arda çift okutulmasını tek say
+      if (last && last.raw === raw && Date.now() - (last.t || 0) < 60000) { syncOfflineScanPill(); return last; }
+      const it = { id: "oq" + genId(), raw: String(raw), dateKey, hhmm, t: Date.now(), at: new Date().toISOString() };
+      a.push(it);
+      lpOffQSave(a);
+      return it;
+    }
+    function syncOfflineScanPill() {
+      let el = document.getElementById("lp-offq-pill");
+      const n = currentUser?.role === "calisan" ? lpOffQList().length : 0;
+      if (!n) { if (el) el.remove(); return; }
+      if (!el) {
+        el = document.createElement("button");
+        el.type = "button"; el.id = "lp-offq-pill";
+        el.onclick = () => { if (isLpOffline()) showToast("İnternet bağlantısı bekleniyor; gelince otomatik gönderilecek.", "warn"); else void lpFlushOfflineScans(true); };
+        document.body.appendChild(el);
+      }
+      const it = lpOffQList()[0];
+      el.textContent = "⏳ " + n + " okutma gönderilmeyi bekliyor" + (it ? " · " + it.hhmm : "");
+    }
+    let _lpOffQBusy = false;
+    async function lpFlushOfflineScans(manual) {
+      if (_lpOffQBusy || isLpOffline() || currentUser?.role !== "calisan") return;
+      const a = lpOffQList();
+      if (!a.length) { syncOfflineScanPill(); return; }
+      _lpOffQBusy = true;
+      let done = 0;
+      try {
+        while (lpOffQList().length && !isLpOffline()) {
+          const q = lpOffQList();
+          const it = q.shift();
+          lpOffQSave(q);
+          try { await handleQRResult(it.raw, { offline: it }); done++; } catch (e) { console.warn("offline flush", e); }
+        }
+      } finally { _lpOffQBusy = false; syncOfflineScanPill(); }
+      if (done) showToast(done + " bekleyen okutma gönderildi ✓ (okutulduğu saatle)");
+    }
+    try {
+      window.addEventListener("online", () => setTimeout(() => { void lpFlushOfflineScans(); }, 1500));
+      setInterval(() => { try { if (currentUser?.role === "calisan" && lpOffQList().length) void lpFlushOfflineScans(); } catch (e) {} }, 45000);
+    } catch (e) {}
+    async function lpQueueScanOffline(raw) {
+      const parsed = parseQrClockPayload(raw);
+      if (!parsed) { showQRScanResult("error", "❌ QR kodu okunamadı veya geçersiz."); return; }
+      const geoChk = await checkQrGeofenceForCalisan();
+      if (!geoChk.ok) { showQRScanResult("error", "📍 " + geoChk.msg); return; }
+      const it = lpOfflineEnqueue(String(raw || "").trim(), todayKey(), getNow());
+      showQRScanResult("in", "📶 İnternet yok — okutma " + it.hhmm + " saatiyle kaydedildi, bağlantı gelince otomatik gönderilecek.");
+      showToast("Okutma sıraya alındı (" + it.hhmm + ")", "warn");
+    }
+    async function handleQRResult(raw, opts) {
+      const offQ = opts && opts.offline ? opts.offline : null;
       const rawTrim = String(raw || "").trim().replace(/\0/g, "");
       try {
         if (!currentUser?.id) {
@@ -34747,6 +35454,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           showQRScanResult("error", "❌ QR ile giriş/çıkış yalnızca personel hesabından yapılabilir.");
           return;
         }
+        if (!offQ && isLpOffline()) { await lpQueueScanOffline(raw); return; }
         if (currentUser.companyId) await pullCompanyDocIntoDbForQr(currentUser.companyId);
         const parsed = parseQrClockPayload(raw);
         if (!parsed) {
@@ -34801,18 +35509,18 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
             return;
           }
         }
-        const geoChk = await checkQrGeofenceForCalisan();
+        const geoChk = offQ ? { ok: true } : await checkQrGeofenceForCalisan();
         if (!geoChk.ok) {
           showQRScanResult("error", "📍 " + geoChk.msg);
           try { await fsAddLog({ type: "qr_fail", userId: currentUser?.id, companyId: currentUser?.companyId, reason: "geo", rawSnippet: rawTrim.slice(0, 200) }); } catch (_) {}
           return;
         }
-        const today = todayKey();
+        const today = offQ ? offQ.dateKey : todayKey();
         const uid = currentUser.id;
         if (!DB.records[uid]) DB.records[uid] = {};
         const openShift = findOpenShiftForUser(uid);
         const hasOpen = !!openShift;
-        const now = getNow();
+        const now = offQ ? offQ.hhmm : getNow();
         const actRaw = n.action != null ? n.action : (n.dir != null ? n.dir : (parsed.action != null ? parsed.action : (parsed.dir != null ? parsed.dir : (parsed.d != null ? parsed.d : parsed.m))));
         const act = String(actRaw || "").toLowerCase();
         const ccRaw = n.clockCode != null ? n.clockCode : (parsed.clockCode != null ? parsed.clockCode : (parsed.k != null ? parsed.k : undefined));
@@ -34902,6 +35610,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           const ok = await saveUserRecords(uid);
           if (!ok) {
             rollbackKey(today, beforeToday);
+            if (!offQ && isLpOffline()) { lpOfflineEnqueue(rawTrim, today, now); showQRScanResult("in", "📶 İnternet yok — giriş " + now + " saatiyle sıraya alındı, bağlantı gelince gönderilecek."); return; }
             let em = "Kayıt yazılamadı";
             try { em = (window._lastSaveUserRecordsError && window._lastSaveUserRecordsError.message) || em; } catch (_) {}
             showQRScanResult("error", "❌ Kayıt sunucuya yazılamadı: " + em);
@@ -34932,6 +35641,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           const ok = await saveUserRecords(uid);
           if (!ok) {
             rollbackKey(key, before);
+            if (!offQ && isLpOffline()) { lpOfflineEnqueue(rawTrim, today, now); showQRScanResult("out", "📶 İnternet yok — çıkış " + now + " saatiyle sıraya alındı, bağlantı gelince gönderilecek."); return; }
             let em = "Kayıt yazılamadı";
             try { em = (window._lastSaveUserRecordsError && window._lastSaveUserRecordsError.message) || em; } catch (_) {}
             showQRScanResult("error", "❌ Kayıt sunucuya yazılamadı: " + em);
@@ -35515,6 +36225,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     }
 
     async function syncRouteTaskReminders() {
+      if (LP_TASK_ROUTES_OFF) return;
       if (!currentUser?.id || currentUser.role !== "calisan") return;
       if (!workerNotificationAllowed(currentUser, "task_remind")) return;
       const uid = String(currentUser.id);
@@ -36859,6 +37570,9 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     function setWeeklyTasks(uid, wkey, arr) {
       ensureJobTasks(uid).weekly[wkey] = arr;
     }
+    /** 1.1.33: atanan (tek seferlik/orta) görevler ve rota özelliği kaldırıldı; kayıtlı veri silinmez, yalnızca kullanılmaz. */
+    const LP_TASK_ROUTES_OFF = true;
+    const LP_TASK_ASSIGNED_OFF = true;
     function getJobTasksForDay(uid, dateKey) {
       const wkey = taskWeekdayKeyFromDateKey(dateKey);
       const weekly = getWeeklyTasks(uid, wkey);
@@ -36888,6 +37602,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           byId.set(id, { ...base, text: t.text || base.text, needsApproval: t.needsApproval != null ? !!t.needsApproval : base.needsApproval });
         } else extras.push({ ...t, _src: "daily" });
       });
+      if (LP_TASK_ASSIGNED_OFF) return [...byId.values()];
       return [...byId.values(), ...extras];
     }
     function setJobTasksForDay(uid, dateKey, arr) {
@@ -37555,6 +38270,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         .filter(Boolean);
     }
     function routesForStaff(uid) {
+      if (LP_TASK_ROUTES_OFF) return [];
       const manual = getRouteTasks().filter(r => (r.userIds || []).map(String).includes(String(uid)));
       const shift = shiftRouteForUserOn(uid, todayKey());
       return shift ? [shift, ...manual.filter(r => r.id !== shift.id)] : manual;
@@ -37659,6 +38375,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       </div>`;
     }
     function routeStaffBoards() {
+      if (LP_TASK_ROUTES_OFF) return "";
       if (currentUser?.role !== "calisan") return "";
       return routesForStaff(currentUser.id).map(r => routeBoardHtml(r, "staff")).join("");
     }
@@ -37727,6 +38444,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       }
     }
     async function beginRouteTasksOnClockIn(uid) {
+      if (LP_TASK_ROUTES_OFF) return;
       uid = String(uid || "");
       if (!uid) return;
       const list = getRouteTasks();
@@ -38132,11 +38850,11 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           <div id="tasks-onetime-list">${oneTimeList}</div>
         </div>
       </div>`;
-      const routePane = renderRoutePatronPane(workers);
-      const routeN = shiftRoutesForPatron().length + getRouteTasks().length;
-      const tab = tasksPatronTab === "once" || tasksPatronTab === "route" ? tasksPatronTab : "week";
+      const routePane = LP_TASK_ROUTES_OFF ? "" : renderRoutePatronPane(workers);
+      const routeN = LP_TASK_ROUTES_OFF ? 0 : shiftRoutesForPatron().length + getRouteTasks().length;
+      const tab = (LP_TASK_ASSIGNED_OFF && LP_TASK_ROUTES_OFF) ? "week" : (tasksPatronTab === "once" || tasksPatronTab === "route" ? tasksPatronTab : "week");
       root.innerHTML = `<div class="tasks-layout${pending.length ? " has-pend" : ""}"><div class="tasks-main">
-        <div class="req-filter-bar tasks-tabs tasks-page-tabs">
+        <div class="req-filter-bar tasks-tabs tasks-page-tabs"${(LP_TASK_ASSIGNED_OFF && LP_TASK_ROUTES_OFF) ? " hidden" : ""}>
           <button type="button" class="tab${tab === "week" ? " active" : ""}" onclick="setTasksPatronTab('week')">Haftalık plan</button>
           <button type="button" class="tab${tab === "once" ? " active" : ""}" onclick="setTasksPatronTab('once')">Atanan görevler${oneTime.length ? `<span class="tasks-tab-n">${oneTime.length}</span>` : ""}</button>
           <button type="button" class="tab${tab === "route" ? " active" : ""}" onclick="setTasksPatronTab('route')">Rota${routeN ? `<span class="tasks-tab-n">${routeN}</span>` : ""}</button>
@@ -38767,6 +39485,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       renderJobTasksWorkerPage();
     }
     function renderWorkerSharedTasks() {
+      if (LP_TASK_ASSIGNED_OFF) return "";
       if (currentUser?.role !== "calisan") return "";
       const mine = getSharedTasks().filter(t => (t.userIds || []).includes(String(currentUser.id)) && sharedOpenFor(t, currentUser.id));
       if (!mine.length) return "";
@@ -38981,7 +39700,11 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         workers.forEach(w => hourlyLeavesInRange(w.id, a, b).forEach(h => rows.push({ w, h })));
         if (!rows.length) return;
         rows.sort((x, y) => String(y.h.dateKey).localeCompare(String(x.h.dateKey)));
-        el.insertAdjacentHTML("beforeend", `<div style="margin-top:12px;font-size:12px;font-weight:800;color:var(--text2);">⏱ Saatlik izinler</div>` + rows.slice(0, 60).map(({ w, h }) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;margin-top:6px;font-size:12px;"><span>${isPat ? "<b>" + escHtml(w.name || "") + "</b> · " : ""}${escHtml(fmtDateTR(h.dateKey) || h.dateKey)}</span><span style="color:#f9a8d4;font-weight:700;">${escHtml(h.start || "")}–${escHtml(h.end || "")} (${escHtml(hourlyLeaveDurationText(h.start, h.end))})</span></div>`).join(""));
+        el.insertAdjacentHTML("beforeend", `<div class="lv-sub-hd">⏱ Saatlik izinler</div>` + rows.slice(0, 60).map(({ w, h }) => {
+          const c = w.color || userAvatar(w.name || "P");
+          const ini = String(w.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
+          return `<div class="leave-line"><div class="lv-av" style="background:${c}22;color:${c};">${escHtml(ini)}</div><div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;color:var(--text);">${escHtml(isPat ? (w.name || "") : "Saatlik izin")}</div><div style="font-size:12px;color:var(--text3);margin-top:2px;">${escHtml(fmtDateTR(h.dateKey) || h.dateKey)} · ${escHtml(h.start || "")}–${escHtml(h.end || "")}</div></div><div class="leave-daypill">${escHtml(hourlyLeaveDurationText(h.start, h.end))}</div></div>`;
+        }).join(""));
       } catch (e) { console.warn("hourly leaves list", e); }
     }
     function _renderLeaveBrowseBase() {
@@ -39091,8 +39814,9 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         }
         const worker = (DB.users || []).find(u => u.id === s.userId);
         const dot = worker?.color || userAvatar(worker?.name || s.name || "P");
+        const ini = String(worker?.name || s.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase();
         return `<div class="leave-line">
-            <div style="width:8px;height:8px;border-radius:50%;background:${dot};flex-shrink:0;"></div>
+            <div class="lv-av" style="background:${dot}22;color:${dot};">${escHtml(ini)}</div>
             <div style="min-width:0;flex:1;">
               <div style="font-size:13px;font-weight:700;color:var(--text);">${escHtml(s.name || "Personel")}</div>
               <div style="font-size:12px;color:var(--text3);margin-top:2px;">${escHtml(lt?.label || "İzin")} · ${escHtml(fmtLeaveRange(s.start, s.end))}</div>
@@ -39747,7 +40471,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       } else if (r.type === "help_visit") {
         const hrs = helpVisitHoursText(r);
         detailHtml = `<div class="req-detail">🤝 <b>${escHtml(fmtDateTR(r.dateKey) || r.dateKey || "")}</b>${helpVisitRangeText(r) ? " · " + escHtml(helpVisitRangeText(r)) : ""}${hrs ? " · <b>" + escHtml(hrs) + "</b>" : ""} — vardiya dışında yardıma geldi</div>`;
-        detailHtml += `<div class="req-detail" style="color:var(--text3);">${r.status === "approved" ? "Verilen puan: +" + (r.pts != null ? r.pts : getHelpVisitPoints()) : "Onaylanırsa performansa artı puan (Yardıma gelme) yazılır; ücrete etkisi yok."}</div>`;
+        detailHtml += `<div class="req-detail" style="color:var(--text3);">${r.cancelled ? "İptal edildi, puan geri alındı." : r.status === "approved" ? "Verilen puan: +" + (r.pts != null ? r.pts : getHelpVisitPoints()) + (r.editedAt ? " · düzenlendi" : "") : "Onaylanırsa performansa artı puan (Yardıma gelme) yazılır; ücrete etkisi yok."}</div>`;
         if (!showActions && r.userId === currentUser?.id && !r.endTime && r.status !== "rejected") {
           detailHtml += `<div class="req-actions"><button type="button" class="btn btn-primary btn-sm" onclick="endHelpVisit('${escHtml(r.id)}')">Yardımı bitir</button></div>`;
         }
@@ -39783,8 +40507,13 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           ${leavePdfBtn}
         </div>`;
         } else {
+          const helpBtns = (r.type === "help_visit" && r.status === "approved" && canEditHelpVisits())
+            ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openEditHelpVisitModal('${r.id}')">Düzenle</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="cancelHelpVisit('${r.id}')">İptal et</button>`
+            : "";
           actionBtns = `
         <div class="req-actions">
+          ${helpBtns}
           <button type="button" class="btn btn-secondary btn-sm" onclick="deletePatronRequest('${r.id}')">Sil</button>
           ${leavePdfBtn}
         </div>`;
@@ -39933,9 +40662,11 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       if (!DB.requests) DB.requests = [];
       const idx = DB.requests.findIndex(x => x.id === rid);
       if (idx < 0) return;
+      const delReq = DB.requests[idx];
       DB.requests.splice(idx, 1);
       localCacheSave();
       try { await fsDeleteDoc("requests", rid); } catch (e) { console.warn(e); }
+      if (delReq && delReq.type === "help_visit") { try { await syncHelpVisitPerf(delReq, true); } catch (e) {} }
       updateReqNotifDot();
       renderRequestsPage();
       showToast("Talep silindi");
@@ -51148,6 +51879,441 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 /******/ ])["default"];
 });
 </script>
+
+<style id="lp-flat-ui">
+/* ═══ 1.1.33 — sade satırlar: kutu/çerçeve yerine ince ayırıcı çizgiler ═══ */
+:root { --lp-hair: rgba(140, 140, 140, 0.18); --lp-hover: rgba(140, 140, 140, 0.07); }
+/* Sol menü: dolu kutu yok; aktif = vurgu rengi + ince sol çizgi */
+#app-screen#app-screen .nav-items { padding-left: 0 !important; padding-right: 0 !important; }
+#app-screen#app-screen .nav-item {
+  border-radius: 0 !important; margin: 0 !important; background: transparent !important;
+  border: 0 !important; border-bottom: 1px solid var(--lp-hair) !important; box-shadow: none !important;
+  padding: 12px 16px !important;
+}
+#app-screen#app-screen .nav-item:last-child { border-bottom: 0 !important; }
+#app-screen#app-screen .nav-item:hover { background: var(--lp-hover) !important; }
+#app-screen#app-screen .nav-item.active {
+  background: transparent !important;
+  box-shadow: inset 3px 0 0 currentColor !important;
+  font-weight: 700 !important;
+}
+/* Liste satırları */
+#app-screen#app-screen .req-card,
+#modal-container#modal-container .req-card,
+#app-screen#app-screen .emp-row:not(.emp-holding):not(.emp-dragging),
+#modal-container#modal-container .emp-row:not(.emp-holding):not(.emp-dragging),
+#app-screen#app-screen .adv-row,
+#modal-container#modal-container .adv-row,
+#app-screen#app-screen .cost-row,
+#modal-container#modal-container .cost-row,
+#app-screen#app-screen .stpl-item,
+#modal-container#modal-container .stpl-item,
+#app-screen#app-screen .tasks-pend-item,
+#modal-container#modal-container .tasks-pend-item,
+#app-screen#app-screen .tasks-ot-item,
+#modal-container#modal-container .tasks-ot-item,
+#app-screen#app-screen .tasks-mine-item,
+#modal-container#modal-container .tasks-mine-item,
+#app-screen#app-screen .tasks-paper-task-item,
+#modal-container#modal-container .tasks-paper-task-item,
+#app-screen#app-screen .notif-schedule-item,
+#modal-container#modal-container .notif-schedule-item,
+#app-screen#app-screen .pa-list-row,
+#modal-container#modal-container .pa-list-row,
+#app-screen#app-screen .pa-switch-row,
+#modal-container#modal-container .pa-switch-row,
+#app-screen#app-screen .pa-tariff-row,
+#modal-container#modal-container .pa-tariff-row,
+#app-screen#app-screen .pa-login-log-item,
+#modal-container#modal-container .pa-login-log-item,
+#app-screen#app-screen .pf-crit-row,
+#modal-container#modal-container .pf-crit-row,
+#app-screen#app-screen .emp-tg-row,
+#modal-container#modal-container .emp-tg-row,
+#app-screen#app-screen .leave-line,
+#modal-container#modal-container .leave-line,
+#app-screen#app-screen .qrl-row,
+#modal-container#modal-container .qrl-row,
+#app-screen#app-screen .qrl-assign,
+#modal-container#modal-container .qrl-assign {
+  background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--lp-hair) !important;
+  border-radius: 0 !important; box-shadow: none !important; margin-top: 0 !important; margin-bottom: 0 !important;
+  padding-left: 4px !important; padding-right: 4px !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+#app-screen#app-screen .req-card:last-child,
+#modal-container#modal-container .req-card:last-child,
+#app-screen#app-screen .emp-row:not(.emp-holding):not(.emp-dragging):last-child,
+#modal-container#modal-container .emp-row:not(.emp-holding):not(.emp-dragging):last-child,
+#app-screen#app-screen .adv-row:last-child,
+#modal-container#modal-container .adv-row:last-child,
+#app-screen#app-screen .cost-row:last-child,
+#modal-container#modal-container .cost-row:last-child,
+#app-screen#app-screen .stpl-item:last-child,
+#modal-container#modal-container .stpl-item:last-child,
+#app-screen#app-screen .tasks-pend-item:last-child,
+#modal-container#modal-container .tasks-pend-item:last-child,
+#app-screen#app-screen .tasks-ot-item:last-child,
+#modal-container#modal-container .tasks-ot-item:last-child,
+#app-screen#app-screen .tasks-mine-item:last-child,
+#modal-container#modal-container .tasks-mine-item:last-child,
+#app-screen#app-screen .tasks-paper-task-item:last-child,
+#modal-container#modal-container .tasks-paper-task-item:last-child,
+#app-screen#app-screen .notif-schedule-item:last-child,
+#modal-container#modal-container .notif-schedule-item:last-child,
+#app-screen#app-screen .pa-list-row:last-child,
+#modal-container#modal-container .pa-list-row:last-child,
+#app-screen#app-screen .pa-switch-row:last-child,
+#modal-container#modal-container .pa-switch-row:last-child,
+#app-screen#app-screen .pa-tariff-row:last-child,
+#modal-container#modal-container .pa-tariff-row:last-child,
+#app-screen#app-screen .pa-login-log-item:last-child,
+#modal-container#modal-container .pa-login-log-item:last-child,
+#app-screen#app-screen .pf-crit-row:last-child,
+#modal-container#modal-container .pf-crit-row:last-child,
+#app-screen#app-screen .emp-tg-row:last-child,
+#modal-container#modal-container .emp-tg-row:last-child,
+#app-screen#app-screen .leave-line:last-child,
+#modal-container#modal-container .leave-line:last-child,
+#app-screen#app-screen .qrl-row:last-child,
+#modal-container#modal-container .qrl-row:last-child,
+#app-screen#app-screen .qrl-assign:last-child,
+#modal-container#modal-container .qrl-assign:last-child { border-bottom: 0 !important; }
+#app-screen#app-screen .req-card:hover, #app-screen#app-screen .emp-row:hover, #app-screen#app-screen .cost-row:hover { background: var(--lp-hover) !important; }
+#app-screen#app-screen .wsp-toggle-row, #app-screen#app-screen .pdb-req-row, #app-screen#app-screen .pdb-shift-row,
+#app-screen#app-screen .perf-ledger-row, #modal-container#modal-container .wsp-toggle-row { border-color: var(--lp-hair) !important; }
+
+/* ═══ İzinler sayfası ═══ */
+#page-leaves .lv-hint { font-size: 12px; line-height: 1.5; color: var(--text3); margin: 0 0 14px; }
+#page-leaves .lv-title { font-size: 20px !important; letter-spacing: .02em !important; text-transform: none !important; }
+#page-leaves .leaves-toolbar { padding: 2px 0 12px; border-bottom: 1px solid var(--lp-hair); margin-bottom: 14px; }
+#page-leaves #leaves-worker-sel { background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--lp-hair) !important; border-radius: 0 !important; padding: 8px 2px !important; font-weight: 700; color: var(--text) !important; }
+#page-leaves .month-nav-btn { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+#page-leaves #leaves-period-label { font-size: 18px !important; color: var(--text) !important; }
+#page-leaves .leaves-seg { background: transparent !important; border: 0 !important; padding: 0 !important; gap: 16px !important; }
+#page-leaves .leaves-seg button { padding: 6px 1px !important; border-radius: 0 !important; border-bottom: 2px solid transparent !important; background: transparent !important; }
+#page-leaves .leaves-seg button.on { color: var(--accent) !important; border-bottom-color: var(--accent) !important; background: transparent !important; }
+#page-leaves .leaves-total b { font-size: 36px !important; }
+#page-leaves .leaves-chips { gap: 4px 16px !important; margin-bottom: 6px; }
+#page-leaves .leaves-chip { background: transparent !important; border: 0 !important; padding: 2px 0 !important; border-radius: 0 !important; }
+#page-leaves .leave-line { padding-top: 12px !important; padding-bottom: 12px !important; gap: 12px !important; }
+#page-leaves .lv-av { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-weight: 800; font-size: 14px; }
+#page-leaves .leave-daypill { background: transparent !important; color: var(--text) !important; padding: 0 4px !important; min-width: 0 !important; font-size: 14px !important; }
+#page-leaves .lv-sub-hd { margin: 20px 0 4px; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--text3); }
+#page-leaves #leaves-patron-active-wrap .section-hd { color: var(--text3); }
+
+/* ═══ Personel düzenle ═══ */
+.emp-edit-page-hd { flex-direction: column; align-items: stretch !important; gap: 10px !important; padding-bottom: 16px; margin-bottom: 4px !important; border-bottom: 1px solid var(--lp-hair); }
+.emp-edit-back { align-self: flex-start; background: transparent !important; border: 0 !important; box-shadow: none !important; padding-left: 0 !important; color: var(--text3) !important; }
+.emp-edit-idrow { display: flex; align-items: center; gap: 14px; min-width: 0; }
+#emp-edit-avatar { width: 56px; height: 56px; font-size: 20px; flex-shrink: 0; }
+#emp-edit-title { font-size: 22px !important; letter-spacing: .01em !important; text-transform: none !important; }
+#app-screen#app-screen .emp-edit-form { gap: 0 !important; }
+#app-screen#app-screen .emp-edit-section {
+  background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--lp-hair) !important;
+  border-radius: 0 !important; box-shadow: none !important; padding: 0 2px !important;
+}
+#app-screen#app-screen .emp-edit-section:not(.collapsed) { padding-bottom: 16px !important; }
+#app-screen#app-screen .emp-edit-section-hd {
+  display: flex !important; align-items: center; justify-content: flex-start !important; gap: 12px;
+  font-size: 14px !important; font-weight: 700 !important; color: var(--text) !important; text-transform: none !important;
+  letter-spacing: 0 !important; padding: 14px 0 !important; margin: 0 !important; min-height: 52px;
+}
+#app-screen#app-screen .emp-edit-section-hd::after { margin-left: auto; }
+.emp-sec-ic { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; background: var(--lp-hover); flex-shrink: 0; }
+#app-screen#app-screen .emp-tg-grid { grid-template-columns: 1fr !important; gap: 0 !important; }
+#app-screen#app-screen .emp-tg-row { min-height: 46px; padding-top: 10px !important; padding-bottom: 10px !important; }
+#app-screen#app-screen .emp-tg-lab { font-size: 13px; color: var(--text); }
+#app-screen#app-screen .emp-sub-hd { margin-top: 14px; }
+.emp-edit-actions { position: sticky; bottom: 0; z-index: 5; background: var(--bg); border-top: 1px solid var(--lp-hair) !important; margin-top: 0 !important; padding: 12px 0 calc(10px + env(safe-area-inset-bottom, 0px)) !important; }
+.emp-edit-actions .btn { min-width: 120px; }
+
+/* ═══ QR konum kartı ═══ */
+.qrl-hint { font-size: 12px; color: var(--text3); line-height: 1.5; margin: 0 0 8px; }
+.qrl-row { padding-top: 12px !important; padding-bottom: 12px !important; }
+.qrl-row-hd { display: flex; align-items: center; gap: 10px; }
+.qrl-ic { width: 34px; height: 34px; border-radius: 50%; background: var(--lp-hover); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.qrl-name { font-size: 13px; font-weight: 700; color: var(--text); }
+.qrl-sub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+.qrl-link { background: none; border: 0; color: var(--accent); font-weight: 700; font-size: 12px; padding: 6px 4px; margin-left: 6px; cursor: pointer; }
+.qrl-link.danger { color: var(--red); }
+.qrl-codes { display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0 4px; }
+.qrl-codes > div { text-align: center; font-size: 11px; color: var(--text3); }
+.qrl-codes canvas { display: block; width: 140px; height: 140px; background: #fff; border-radius: 10px; margin-bottom: 4px; }
+.qrl-assign { display: flex; align-items: center; gap: 10px; padding-top: 11px !important; padding-bottom: 11px !important; }
+.qrl-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.qrl-sel { background: transparent; border: 0; border-bottom: 1px solid var(--lp-hair); color: var(--text); padding: 6px 2px; font-size: 12px; max-width: 46%; }
+.qrl-empty { font-size: 12px; color: var(--text3); padding: 6px 0; }
+/* ═══ Animasyon seviyesi ═══ */
+.anim-opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 560px) { .anim-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.anim-opt { aspect-ratio: 1 / 1; max-height: 150px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; text-align: center;
+  background: #121212; border: 2px solid rgba(140,140,140,.22); border-radius: 14px; color: var(--text2); padding: 10px; cursor: pointer; transition: border-color .18s, transform .18s, background .18s; }
+.anim-opt b { font-family: var(--font-display); font-size: 17px; letter-spacing: .06em; color: var(--text); }
+.anim-opt span { font-size: 11px; line-height: 1.35; color: var(--text3); }
+.anim-opt.on { border-color: var(--accent); background: #161616; box-shadow: 0 0 0 1px var(--accent) inset; }
+.anim-opt.on b { color: var(--accent); }
+html[data-theme="light"] .anim-opt { background: #f2f2f2; }
+.anim-dev { margin-top: 10px; font-size: 11px; color: var(--text3); }
+/* Zevkli, hafif hareketler (yalnızca AÇIK modda) */
+@keyframes lpRowIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes lpPop { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+html[data-anim="on"] .page.active :is(.req-card, .emp-row, .leave-line, .cost-row, .adv-row, .stpl-item, .ann-row, .stn-row, .tdy-row) { animation: lpRowIn .32s cubic-bezier(.2,.7,.2,1) both; }
+html[data-anim="on"] .page.active :is(.req-card, .emp-row, .leave-line, .cost-row, .adv-row, .stpl-item, .ann-row, .stn-row, .tdy-row):nth-child(2) { animation-delay: .03s; }
+html[data-anim="on"] .page.active :is(.req-card, .emp-row, .leave-line, .cost-row, .adv-row, .stpl-item, .ann-row, .stn-row, .tdy-row):nth-child(3) { animation-delay: .06s; }
+html[data-anim="on"] .page.active :is(.req-card, .emp-row, .leave-line, .cost-row, .adv-row, .stpl-item, .ann-row, .stn-row, .tdy-row):nth-child(4) { animation-delay: .09s; }
+html[data-anim="on"] .page.active :is(.req-card, .emp-row, .leave-line, .cost-row, .adv-row, .stpl-item, .ann-row, .stn-row, .tdy-row):nth-child(n+5) { animation-delay: .12s; }
+html[data-anim="on"] .modal { animation: lpPop .26s cubic-bezier(.2,.7,.2,1) both; }
+html[data-anim="on"] .btn:active, html[data-anim="on"] .anim-opt:active { transform: scale(.97); }
+html[data-anim="on"] .nav-item { transition: color .18s, background .18s, box-shadow .22s !important; }
+/* HAFİF: pahalı bulanıklık ve süs animasyonları kapalı */
+html[data-anim="lite"] *, html[data-anim="lite"] *::before, html[data-anim="lite"] *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html[data-anim="lite"] :is([class*="orb"], [class*="wave"], [class*="bubble"], [class*="particle"], [class*="sparkle"], [class*="confetti"], [class*="petal"], [class*="star"]) { animation: none !important; }
+html[data-anim="lite"] .page { animation-duration: .15s !important; }
+/* KAPALI: tüm animasyon ve geçişler anında (olaylar yine tetiklenir) */
+html[data-anim="off"] *, html[data-anim="off"] *::before, html[data-anim="off"] *::after {
+  animation-duration: 0.001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+#lp-offq-pill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 3000;
+  background: #2a2112; color: #fcd34d; border: 1px solid rgba(252, 211, 77, .45); border-radius: 999px; padding: 8px 14px; font-size: 12px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.35); cursor: pointer; white-space: nowrap; }
+/* ═══ Bugün canlı pano ═══ */
+#today-live-board { margin-bottom: 18px; }
+.tdy-hd { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding-bottom: 10px; }
+.tdy-title { font-family: var(--font-display); font-size: 24px; font-weight: 800; color: var(--text); line-height: 1.1; }
+.tdy-time { font-size: 12px; color: var(--text3); margin-top: 3px; }
+.tdy-pulse { font-size: 11px; font-weight: 700; color: #4ade80; letter-spacing: .04em; }
+html[data-anim="on"] .tdy-pulse, html[data-anim="on"] .tdy-live { animation: tdyPulse 2.2s ease-in-out infinite; }
+@keyframes tdyPulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.tdy-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--lp-hair); border-bottom: 1px solid var(--lp-hair); }
+.tdy-stat { background: none; border: 0; border-right: 1px solid var(--lp-hair); padding: 12px 4px; text-align: center; cursor: pointer; color: var(--text3); display: flex; flex-direction: column; gap: 2px; align-items: center; }
+.tdy-stat:last-child { border-right: 0; }
+.tdy-stat b { font-family: var(--font-display); font-size: 26px; font-weight: 800; line-height: 1; }
+.tdy-stat span { font-size: 11px; }
+.tdy-stat.on { box-shadow: inset 0 -2px 0 var(--accent); color: var(--text); }
+.tdy-grp-hd { display: flex; align-items: center; gap: 8px; margin: 16px 0 2px; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--text3); }
+.tdy-grp-hd em { font-style: normal; margin-left: auto; color: var(--text3); }
+.tdy-dot { width: 8px; height: 8px; border-radius: 50%; }
+.tdy-row { display: flex; align-items: center; gap: 12px; padding: 11px 4px; border-bottom: 1px solid var(--lp-hair); cursor: pointer; }
+.tdy-row:last-child { border-bottom: 0; }
+.tdy-row:hover { background: var(--lp-hover); }
+.tdy-av { position: relative; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-weight: 800; font-size: 14px; flex-shrink: 0; }
+.tdy-live { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: #4ade80; border: 2px solid var(--bg); }
+.tdy-main { flex: 1; min-width: 0; }
+.tdy-name { font-size: 14px; font-weight: 700; color: var(--text); }
+.tdy-sub { font-size: 12px; color: var(--text3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tdy-tag { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.tdy-empty { font-size: 12px; color: var(--text3); padding: 14px 0; }
+@media (max-width: 520px) { .tdy-stat b { font-size: 22px; } .tdy-stat span { font-size: 10px; } }
+/* ═══ Puan kuralları ═══ */
+.pr-intro { font-size: 13px; color: var(--text2); line-height: 1.55; margin: 12px 0 6px; }
+.pr-sum-row { display: flex; gap: 12px; align-items: flex-start; padding: 11px 2px; border-bottom: 1px solid var(--lp-hair); }
+.pr-sum-row:last-child { border-bottom: 0; }
+.pr-sum-row b { display: block; font-size: 13px; color: var(--text); }
+.pr-sum-row small { display: block; font-size: 12px; color: var(--text3); line-height: 1.45; margin-top: 2px; }
+.pr-ic { width: 30px; height: 30px; border-radius: 50%; background: var(--lp-hover); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 14px; }
+#app-screen#app-screen .pr-grp { background: transparent !important; border: 0 !important; border-radius: 0 !important; padding: 16px 0 6px !important; border-top: 1px solid var(--lp-hair) !important; margin: 0 !important; }
+.pr-grp .perf-rule-title { font-size: 14px !important; text-transform: none !important; letter-spacing: 0 !important; color: var(--text) !important; font-weight: 800; }
+.pr-hint { font-size: 12px; color: var(--text3); line-height: 1.45; margin: 4px 0 6px; }
+#app-screen#app-screen .pr-row { display: flex !important; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0 !important; border-bottom: 1px solid var(--lp-hair); background: transparent !important; border-radius: 0 !important; }
+.pr-row:last-child { border-bottom: 0; }
+.pr-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pr-txt b { font-size: 13px; color: var(--text); font-weight: 700; }
+.pr-txt small { font-size: 11.5px; color: var(--text3); line-height: 1.4; }
+.pr-row .perf-field-in { flex-shrink: 0; }
+.pr-row .perf-field-in input { width: 74px; text-align: center; }
+.pr-edit { display: block !important; }
+.pr-save { position: sticky; bottom: 0; padding: 12px 0; background: var(--bg); border-top: 1px solid var(--lp-hair); margin-top: 8px; z-index: 4; }
+/* ═══ Yazı tipleri (yerel paket, Türkçe karakterli) ═══ */
+/* latin-ext */
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/PixelifySans-400-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/PixelifySans-400-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(fonts/PixelifySans-400-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(fonts/PixelifySans-400-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'VT323';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/VT323-400-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'VT323';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/VT323-400-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/Nunito-400-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/Nunito-400-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/Nunito-400-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/Nunito-400-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(fonts/Nunito-400-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(fonts/Nunito-400-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(fonts/Nunito-400-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(fonts/Nunito-400-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+html[data-font="inter"] { --font-body: 'Inter', system-ui, sans-serif; --font-display: 'Inter', system-ui, sans-serif; }
+html[data-font="system"] { --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; --font-display: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+html[data-font="rounded"] { --font-body: 'Nunito', sans-serif; --font-display: 'Nunito', sans-serif; }
+html[data-font="pixel"] { --font-body: 'Pixelify Sans', monospace; --font-display: 'Pixelify Sans', monospace; }
+html[data-font="retro"] { --font-body: 'VT323', monospace; --font-display: 'VT323', monospace; }
+html[data-font="retro"] body { font-size: 17px; letter-spacing: .02em; }
+html[data-font] :is(button, input, select, textarea) { font-family: inherit; }
+html[data-font] .btn, html[data-font] .section-hd, html[data-font] .card-title { font-family: var(--font-display); }
+.font-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 560px) { .font-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.font-opt { background: #121212; border: 2px solid rgba(140,140,140,.22); border-radius: 14px; padding: 14px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; color: var(--text2); }
+.font-opt .font-sample { font-size: 18px; color: var(--text); white-space: nowrap; }
+.font-opt b { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text3); font-family: system-ui, sans-serif; }
+.font-opt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.font-opt.on b { color: var(--accent); }
+html[data-theme="light"] .font-opt { background: #f2f2f2; }
+/* ═══ Personel notları ═══ */
+.stn-card { margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--lp-hair); }
+.stn-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.stn-title { font-size: 14px; font-weight: 800; color: var(--text); }
+.stn-sub { font-size: 11.5px; color: var(--text3); margin-top: 2px; }
+.stn-warn { font-size: 12px; color: var(--yellow, #e0a800); padding: 6px 0; }
+.stn-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--lp-hair); }
+.stn-row:last-child { border-bottom: 0; }
+.stn-main { flex: 1; min-width: 0; }
+.stn-date { font-size: 11px; color: var(--text3); font-weight: 700; letter-spacing: .02em; }
+.stn-text { font-size: 13px; color: var(--text); line-height: 1.5; margin-top: 3px; white-space: pre-wrap; word-break: break-word; }
+.stn-acts { display: flex; gap: 4px; flex-shrink: 0; }
+.stn-btn { background: none; border: 0; color: var(--text2); font-size: 12px; font-weight: 700; padding: 4px 6px; cursor: pointer; }
+.stn-btn:hover { color: var(--accent); }
+.stn-del:hover { color: var(--red, #e5484d); }
+.stn-empty { font-size: 12.5px; color: var(--text3); padding: 10px 0; }
+/* ═══ Duyuru panosu ═══ */
+.ann-page { max-width: 760px; }
+.ann-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 4px 0 14px; border-bottom: 1px solid var(--lp-hair); }
+.ann-h1 { font-size: 18px; font-weight: 800; color: var(--text); font-family: var(--font-display); }
+.ann-h2 { font-size: 12px; color: var(--text3); margin-top: 2px; }
+.ann-row { display: flex; gap: 12px; padding: 14px 2px; border-bottom: 1px solid var(--lp-hair); }
+.ann-row.pinned .ann-title { color: var(--accent); }
+.ann-ic { width: 36px; height: 36px; border-radius: 50%; background: var(--lp-hover, rgba(140,140,140,.12)); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 16px; }
+.ann-main { flex: 1; min-width: 0; }
+.ann-tline { display: flex; align-items: center; gap: 8px; }
+.ann-title { font-size: 14.5px; font-weight: 800; color: var(--text); }
+.ann-new { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.ann-meta { font-size: 11.5px; color: var(--text3); margin-top: 2px; }
+.ann-text { font-size: 13px; color: var(--text2); line-height: 1.55; margin-top: 6px; white-space: pre-wrap; word-break: break-word; }
+.ann-foot { display: flex; align-items: center; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+.ann-sp { flex: 1; }
+.ann-rcpt, .ann-act { background: none; border: 0; padding: 4px 6px; font-size: 12px; font-weight: 700; color: var(--text2); cursor: pointer; }
+.ann-rcpt { color: var(--accent); padding-left: 0; }
+.ann-act:hover { color: var(--accent); }
+.ann-del:hover { color: var(--red, #e5484d); }
+.ann-empty { font-size: 13px; color: var(--text3); padding: 18px 0; }
+.ann-chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); padding: 8px 0; cursor: pointer; }
+.ann-rc-h { font-size: 12px; font-weight: 800; color: var(--text2); text-transform: uppercase; letter-spacing: .05em; padding-bottom: 6px; border-bottom: 1px solid var(--lp-hair); }
+.ann-rc-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--lp-hair); }
+.ann-rc-row b { display: block; font-size: 13px; color: var(--text); }
+.ann-rc-row small { display: block; font-size: 11.5px; color: var(--text3); }
+/* Performans: yardım kaydı işlemleri */
+.pf-help-acts { display: flex; gap: 12px; margin-top: 4px; }
+.pf-help-acts button { background: none; border: 0; padding: 2px 0; font-size: 11px; font-weight: 700; color: var(--accent); cursor: pointer; }
+.pf-help-acts button.danger { color: var(--red); }
+</style>
 </body>
 
 </html>
