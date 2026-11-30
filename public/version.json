@@ -1,11 +1,10 @@
 {
-    "version":  "1.1.35",
+    "version":  "1.1.38",
     "apkUrl":  "https://lperson.web.app/lperson-latest.apk",
-    "notes":  "## Herkes\n- Profilim: fotoğraf, takma ad, telefon ve kısa tanıtım.\n- Profil fotoğrafları listelerde görünür.\n- Piksel ve Retro yazı tiplerinde düzen bozulmaz.\n- Güncelle düğmesi düzeltildi.\n\n## Patron\n- Konum QR kodlarında ad, şube, konum ve vardiyalar görünür.\n- Görevler sayfası sadeleşti.\n- Puan kurallarında kaydet çubuğu düzeltildi.\n",
-    "publishedAt":  "2026-11-30T19:07:12.4873696Z",
-    "minNativeCode":  134,
-    "webVersion":  "1.1.37",
-    "webNotes":  "## Herkes\n- Güncelleme aynı sürümü tekrar tekrar istemiyor.\n- Kurulamayan güncellemede tarayıcıdan indirme seçeneği çıkar.\n- Ayarlar\u0027da yüklü sürüm doğru görünür.\n",
+    "notes":  "## Herkes\n- Güncelle düğmesi artık aynı sürümü tekrar kurdurmuyor.\n- Güncellemeler daha güvenilir.\n",
+    "publishedAt":  "2026-11-30T22:27:29.5764629Z",
+    "webVersion":  "1.1.38",
+    "webNotes":  "## Herkes\n- Güncelle düğmesi artık aynı sürümü tekrar kurdurmuyor.\n- Güncellemeler daha güvenilir.\n",
     "webManifest":  "https://lperson.web.app/ota/manifest.json",
-    "webPublishedAt":  "2026-11-30T21:25:27.6827981Z"
+    "minNativeCode":  134
 }

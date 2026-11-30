@@ -10316,7 +10316,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.37"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.38"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -12427,6 +12427,21 @@
     }
     function startApkInstallOnQr(url, ver, opts) {
       if (!url) { showToast("İndirme yok", "warn"); return; }
+      // Web (OTA) güncellemesi asla APK indirmesine dönmesin; yüklü APK zaten güncelse APK indirme.
+      if (/^ota:/i.test(String(url || ""))) {
+        if (!_appUpdatePending || _appUpdatePending.kind !== "web") return void checkAppUpdate(true);
+        return void startWebOtaUpdate();
+      }
+      try {
+        const _nv = window.AndroidUpdater && AndroidUpdater.getVersionName ? String(AndroidUpdater.getVersionName() || "") : "";
+        if (!(opts && opts.legacy) && ver && _nv && appUpdateCmp(String(ver), _nv) <= 0) {
+          showToast("Uygulama zaten v" + _nv + ", web güncellemesi kontrol ediliyor…");
+          _appUpdatePending = null;
+          try { localStorage.removeItem("ct_app_update_pending"); } catch (e) {}
+          void checkAppUpdate(true);
+          return;
+        }
+      } catch (e) {}
       if (_qrUpdateDownloading) { showToast("İndirme sürüyor…"); return; }
       try { stopQRScan(); } catch (e) {}
       try { closeModal(); } catch (e) {}
@@ -12597,6 +12612,12 @@
     }
     function beginStaffForceUpdateFromQr() {
       try { stopQRScan(); } catch (e) {}
+      if (!_appUpdatePending) { try { restoreAppUpdatePendingFromCache(); } catch (e) {} }
+      if (_appUpdatePending && _appUpdatePending.kind === "web") {
+        if (_qrUpdateDownloading) { showToast("Güncelleme sürüyor…"); return true; }
+        startAppUpdateDownload();
+        return true;
+      }
       let pending = false;
       try { pending = !!(window.AndroidUpdater && AndroidUpdater.hasPendingInstall && AndroidUpdater.hasPendingInstall()); } catch (e) {}
       if (_qrUpdatePct >= 100 || pending) {
@@ -13013,6 +13034,21 @@
       try { if (_appUpdatePending?.latest) lpUpdTryNote("ct_apk_try", String(_appUpdatePending.latest), staffInstalledAppVersion()); } catch (e) {}
       const raw = _appUpdatePending?.url;
       if (!raw) { showToast("Güncelleme adresi yok", "warn"); return; }
+      // Web (OTA) güncellemesi asla APK indirmesine dönmesin; yüklü APK zaten güncelse APK indirme.
+      if (/^ota:/i.test(String(raw || ""))) {
+        if (!_appUpdatePending || _appUpdatePending.kind !== "web") return void checkAppUpdate(true);
+        return void startWebOtaUpdate();
+      }
+      try {
+        const _nv = window.AndroidUpdater && AndroidUpdater.getVersionName ? String(AndroidUpdater.getVersionName() || "") : "";
+        if (!(false) && _appUpdatePending?.latest && _nv && appUpdateCmp(String(_appUpdatePending?.latest), _nv) <= 0) {
+          showToast("Uygulama zaten v" + _nv + ", web güncellemesi kontrol ediliyor…");
+          _appUpdatePending = null;
+          try { localStorage.removeItem("ct_app_update_pending"); } catch (e) {}
+          void checkAppUpdate(true);
+          return;
+        }
+      } catch (e) {}
       const url = preferHostingApkUrl(raw, _appUpdatePending?.latest);
       _appUpdatePending.url = url;
       persistAppUpdatePending();
