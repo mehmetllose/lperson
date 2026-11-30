@@ -1,34 +1,61 @@
 /**
  * Cloud Functions — arka plan FCM (sistem bildirim çubuğu)
  *
+ * Tek kaynak ilkesi: patron/yönetici → personel bildirimleri yalnızca buradan FCM ile gider.
+ * - Her bildirim için `pushSent/{anahtar}` kaydı create() ile alınır: tetik yeniden denense de
+ *   veya aynı olay iki yoldan (trayNotifs + requests) gelse de kişi başına tek gönderim olur.
+ * - Bildirimde android.notification.tag = istemcideki etiket: cihazda aynı etiket tek kart.
+ * - Kullanıcının tüm cihaz jetonları (fcmTokens + eski fcmToken) kullanılır; ölü jetonlar silinir.
+ *
  * Tetikler:
- * - records/{workerId} yazıldığında: çalışan giriş/çıkış (patronlara, ayar açıksa)
- * - requests/{id}: yeni bekleyen talep (patronlara), onay/red (çalışana)
+ * - records/{workerId}: giriş/çıkış (patron + yetkili yöneticiler) ve vardiya bitişi izleme kaydı
+ * - trayNotifs/{id}: istemcinin kuyruğa yazdığı personel bildirimleri (vardiya, görev, talep sonucu)
+ * - requests/{id}: yeni talep (patronlara), onay/red (personele), fazla mesai kararı
+ * - users/{uid}: aynı cihaz jetonu başka kullanıcıda kalmışsa temizle
+ * - shiftEndWatch (5 dk): vardiya bitti → personele hatırlatma → patrona fazla mesai sorusu → otomatik çıkış
  *
  * Gereksinim: Blaze planı, FCM etkin Firebase projesi, Android'de google-services.json
  */
 
 const { setGlobalOptions } = require("firebase-functions/v2");
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 const admin = require("firebase-admin");
 
 admin.initializeApp();
 // Firestore tetikleyicileri: fonksiyon bölgesi, Firestore konumu ile uyumlu olmalı.
-// Varsayılan Firebase Firestore çoğu projede ABD çok bölgeli (nam5) → us-central1 kullanın.
-// Firestore’unuz “eur3” (Avrupa) ise burayı "europe-west1" yapın (Firebase Console → Firestore → konum).
 setGlobalOptions({ region: "us-central1", maxInstances: 20 });
 
-function istanbulTodayKey() {
+const db = () => admin.firestore();
+const FV = () => admin.firestore.FieldValue;
+
+/** Android bildirim kanalı (özel ses: res/raw/lperson_notify). Eski APK'da kanal yoksa manifest varsayılanı kullanılır. */
+const NOTIF_CHANNEL = "lp_alert_v2";
+const NOTIF_SOUND = "lperson_notify";
+const DEAD_TOKEN_CODES = new Set([
+  "messaging/registration-token-not-registered",
+  "messaging/invalid-registration-token",
+  "messaging/invalid-argument",
+]);
+
+function istanbulDateKey(d) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Istanbul",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(new Date());
+  }).formatToParts(d || new Date());
   const y = parts.find((p) => p.type === "year").value;
   const m = parts.find((p) => p.type === "month").value;
-  const d = parts.find((p) => p.type === "day").value;
-  return `${y}-${m}-${d}`;
+  const dd = parts.find((p) => p.type === "day").value;
+  return `${y}-${m}-${dd}`;
+}
+function istanbulTodayKey() {
+  return istanbulDateKey(new Date());
+}
+function istanbulHHMM(ms) {
+  return new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit", hour12: false })
+    .format(new Date(ms)).replace(/\./g, ":");
 }
 
 function normalizeRec(r) {
@@ -58,32 +85,35 @@ function stringifyData(obj) {
 }
 
 async function getUser(workerId) {
-  const doc = await admin.firestore().doc(`users/${workerId}`).get();
+  if (!workerId) return null;
+  const doc = await db().doc(`users/${workerId}`).get();
   if (!doc.exists) return null;
   return { id: workerId, ...doc.data() };
 }
 
+function userTokens(u) {
+  const out = new Set();
+  if (!u) return [];
+  if (u.fcmToken && typeof u.fcmToken === "string") out.add(u.fcmToken.trim());
+  if (Array.isArray(u.fcmTokens)) u.fcmTokens.forEach((t) => { if (t && typeof t === "string") out.add(t.trim()); });
+  return [...out].filter(Boolean);
+}
+
 async function companyAllowsPatronClockNotify(companyId) {
-  const doc = await admin.firestore().doc(`companies/${companyId}`).get();
+  const doc = await db().doc(`companies/${companyId}`).get();
   if (!doc.exists) return true;
   const s = doc.data().settings || {};
   return s.notifyPatronOnClockIn !== false;
 }
 
-async function collectPatronTokens(companyId) {
-  const qs = await admin
-    .firestore()
-    .collection("users")
-    .where("companyId", "==", companyId)
-    .get();
-  const tokens = [];
-  qs.forEach((d) => {
-    const u = d.data();
-    if (u.role !== "patron") return;
-    const t = u.fcmToken;
-    if (t && typeof t === "string") tokens.push(t);
-  });
-  return [...new Set(tokens)];
+async function companyUsers(companyId) {
+  const qs = await db().collection("users").where("companyId", "==", companyId).get();
+  return qs.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+async function collectPatronRecipients(companyId, users) {
+  const list = users || (await companyUsers(companyId));
+  return list.filter((u) => u.role === "patron" && !u.terminatedAt).map((u) => ({ id: u.id, tokens: userTokens(u) }));
 }
 
 // Yönetici yetkili personel (istemcideki managerNotifEnabledFor ile aynı kural)
@@ -116,88 +146,126 @@ function managerCoversWorker(mgr, worker) {
   const wb = worker.branchId || "main";
   return allowed.map(String).includes(String(wb));
 }
-async function collectManagerTokens(companyId, key, excludeIds, workerId) {
+async function collectManagerRecipients(companyId, key, excludeIds, workerId, users) {
   const ex = new Set((excludeIds || []).filter(Boolean).map(String));
-  const qs = await admin.firestore().collection("users").where("companyId", "==", companyId).get();
-  let worker = null;
-  if (workerId) {
-    try {
-      const wdoc = await admin.firestore().doc(`users/${workerId}`).get();
-      if (wdoc.exists) worker = { id: workerId, ...wdoc.data() };
-    } catch (e) {}
-  }
-  const tokens = [];
-  qs.forEach((d) => {
-    const u = d.data();
-    if (ex.has(String(d.id))) return;
-    if (!managerNotifEnabledFor(u, key)) return;
-    if (worker && !managerCoversWorker(u, worker)) return;
-    if (u.fcmToken && typeof u.fcmToken === "string") tokens.push(u.fcmToken);
-  });
-  return [...new Set(tokens)];
+  const list = users || (await companyUsers(companyId));
+  const worker = workerId ? list.find((u) => u.id === workerId) || (await getUser(workerId)) : null;
+  return list
+    .filter((u) => !ex.has(String(u.id)) && managerNotifEnabledFor(u, key) && (!worker || managerCoversWorker(u, worker)))
+    .map((u) => ({ id: u.id, tokens: userTokens(u) }));
 }
 
-async function sendMulticast(tokens, { title, body, data }) {
-  const unique = [...new Set(tokens)].filter(Boolean);
-  if (!unique.length) {
-    console.warn("sendMulticast: patron fcmToken yok", title);
-    return;
+function mergeRecipients(...lists) {
+  const map = new Map();
+  lists.flat().forEach((r) => {
+    if (!r || !r.id) return;
+    const prev = map.get(r.id);
+    if (prev) r.tokens.forEach((t) => { if (!prev.tokens.includes(t)) prev.tokens.push(t); });
+    else map.set(r.id, { id: r.id, tokens: [...(r.tokens || [])] });
+  });
+  return [...map.values()];
+}
+
+function pushKeyId(key) {
+  return String(key || "").replace(/[\/\s#?\[\]]/g, "_").slice(0, 700);
+}
+
+/** Kişi başına tek gönderim: ilk create() kazanır, tekrar denemeler sessizce atlanır. */
+async function claimPush(key) {
+  if (!key) return true;
+  try {
+    await db().collection("pushSent").doc(pushKeyId(key)).create({
+      at: FV().serverTimestamp(),
+      expireAt: admin.firestore.Timestamp.fromMillis(Date.now() + 7 * 86400000),
+    });
+    return true;
+  } catch (e) {
+    if (e && (e.code === 6 || /ALREADY_EXISTS/i.test(String(e.message || "")))) return false;
+    console.warn("claimPush", key, e.message);
+    return true; // dedupe deposu çalışmıyorsa bildirimi kaçırmaktansa gönder
   }
-  const chunkSize = 500;
+}
+
+async function pruneDeadTokens(userId, dead) {
+  if (!userId || !dead.length) return;
+  try {
+    const ref = db().doc(`users/${userId}`);
+    const snap = await ref.get();
+    if (!snap.exists) return;
+    const u = snap.data() || {};
+    const patch = { fcmTokens: FV().arrayRemove(...dead) };
+    if (u.fcmToken && dead.includes(u.fcmToken)) patch.fcmToken = FV().delete();
+    await ref.set(patch, { merge: true });
+    console.log("pruned dead tokens", userId, dead.length);
+  } catch (e) {
+    console.warn("pruneDeadTokens", userId, e.message);
+  }
+}
+
+function buildMessage({ title, body, data, tag }) {
   const notification = {
     title: String(title || "").slice(0, 200),
     body: String(body || "").slice(0, 400),
   };
-  const dataStr = stringifyData(data || {});
+  const androidNotif = { channelId: NOTIF_CHANNEL, sound: NOTIF_SOUND, defaultVibrateTimings: true };
+  if (tag) androidNotif.tag = String(tag).slice(0, 200);
+  return {
+    notification,
+    data: stringifyData({ ...(data || {}), tag: tag || "" }),
+    android: { priority: "high", ttl: 6 * 3600 * 1000, notification: androidNotif },
+  };
+}
 
-  for (let i = 0; i < unique.length; i += chunkSize) {
-    const chunk = unique.slice(i, i + chunkSize);
+async function sendToTokens(userId, tokens, payload) {
+  const unique = [...new Set(tokens || [])].filter(Boolean);
+  if (!unique.length) return { sent: 0 };
+  const msg = buildMessage(payload);
+  let sent = 0;
+  const dead = [];
+  for (let i = 0; i < unique.length; i += 500) {
+    const chunk = unique.slice(i, i + 500);
     try {
-      const res = await admin.messaging().sendEachForMulticast({
-        tokens: chunk,
-        notification,
-        data: dataStr,
-        android: {
-          priority: "high",
-          notification: {
-            channelId: "ct_shift",
-            sound: "default",
-          },
-        },
+      const res = await admin.messaging().sendEachForMulticast({ tokens: chunk, ...msg });
+      sent += res.successCount;
+      res.responses.forEach((r, ix) => {
+        if (r.success) return;
+        const code = r.error?.code || "";
+        if (DEAD_TOKEN_CODES.has(code)) dead.push(chunk[ix]);
+        else console.warn("push fail", userId, code || r.error?.message);
       });
-      if (res.failureCount) {
-        const reasons = res.responses.filter((r) => !r.success).map((r) => r.error?.code || r.error?.message || "fail");
-        console.warn("sendMulticast failures", res.failureCount, reasons.join(","));
-      }
     } catch (e) {
       console.warn("sendEachForMulticast", e.message);
     }
   }
+  if (dead.length) await pruneDeadTokens(userId, dead);
+  return { sent };
 }
 
-async function sendToToken(token, { title, body, data }) {
-  if (!token || typeof token !== "string") return;
-  try {
-    await admin.messaging().send({
-      token,
-      notification: {
-        title: String(title || "").slice(0, 200),
-        body: String(body || "").slice(0, 400),
-      },
-      data: stringifyData(data || {}),
-      android: {
-        priority: "high",
-        notification: {
-          channelId: "ct_shift",
-          sound: "default",
-        },
-      },
-    });
-  } catch (e) {
-    console.warn("sendToToken", e.message);
+/**
+ * Alıcı listesine gönder. dedupeKey verilirse her kişi için `${dedupeKey}|${uid}` bir kez gönderilir.
+ */
+async function notifyRecipients(recipients, payload, dedupeKey) {
+  let total = 0;
+  for (const r of recipients || []) {
+    if (!r || !r.id) continue;
+    if (!r.tokens || !r.tokens.length) {
+      console.warn("FCM jetonu yok", r.id, payload.title);
+      continue;
+    }
+    if (dedupeKey && !(await claimPush(`${dedupeKey}|${r.id}`))) continue;
+    const res = await sendToTokens(r.id, r.tokens, payload);
+    total += res.sent;
   }
+  return total;
 }
 
+async function notifyUser(userId, payload, dedupeKey) {
+  const u = await getUser(userId);
+  if (!u) return 0;
+  return notifyRecipients([{ id: userId, tokens: userTokens(u) }], payload, dedupeKey);
+}
+
+// ── Giriş / çıkış + vardiya bitişi izleme kaydı ──
 exports.onRecordWritePush = onDocumentWritten("records/{workerId}", async (event) => {
   const workerId = event.params.workerId;
   const before = event.data.before.exists ? event.data.before.data() : {};
@@ -208,6 +276,8 @@ exports.onRecordWritePush = onDocumentWritten("records/{workerId}", async (event
   const worker = await getUser(workerId);
   if (!worker || worker.role !== "calisan" || !worker.companyId) return;
 
+  try { await syncShiftWatch(worker, dataAfter); } catch (e) { console.warn("syncShiftWatch", e.message); }
+
   const today = istanbulTodayKey();
   const statB = shiftStats(dataBefore[today]);
   const statA = shiftStats(dataAfter[today]);
@@ -216,30 +286,37 @@ exports.onRecordWritePush = onDocumentWritten("records/{workerId}", async (event
   const closedInc = statA.closed > statB.closed;
   if (!openInc && !closedInc) return;
 
+  const users = await companyUsers(worker.companyId);
   const ok = await companyAllowsPatronClockNotify(worker.companyId);
-  const patronTokens = ok && worker.patronNotificationsEnabled !== false ? await collectPatronTokens(worker.companyId) : [];
-  const mgrTokens = await collectManagerTokens(worker.companyId, "attendance", [workerId], workerId);
-  const tokens = [...patronTokens, ...mgrTokens];
-  if (!tokens.length) return;
+  const recipients = mergeRecipients(
+    ok && worker.patronNotificationsEnabled !== false ? await collectPatronRecipients(worker.companyId, users) : [],
+    await collectManagerRecipients(worker.companyId, "attendance", [workerId], workerId, users)
+  );
+  if (!recipients.length) return;
   const name = worker.name || "Çalışan";
 
   if (openInc) {
     const last = normalizeRec(dataAfter[today]).shifts.filter((x) => x.start && x.silent !== true).pop();
-    await sendMulticast(tokens, {
+    const t = last?.start || "?";
+    await notifyRecipients(recipients, {
       title: "İşyeri · Giriş",
-      body: `${name} giriş yaptı — ${last?.start || "?"}`,
+      body: `${name} giriş yaptı — ${t}`,
+      tag: `ct-patron-in-${workerId}-${today}-${t}`,
       data: { ct: "clock_in", workerId, companyId: worker.companyId, dateKey: today },
-    });
+    }, `ct-patron-in-${workerId}-${today}-${t}`);
   }
 
   if (closedInc) {
     const closed = normalizeRec(dataAfter[today]).shifts.filter((x) => x.start && x.end && x.silent !== true);
     const last = closed[closed.length - 1];
-    await sendMulticast(tokens, {
+    const t = last?.end || "?";
+    const auto = last && last.autoOut ? " (otomatik)" : "";
+    await notifyRecipients(recipients, {
       title: "İşyeri · Çıkış",
-      body: `${name} çıkış yaptı — ${last?.end || "?"}`,
+      body: `${name} çıkış yaptı — ${t}${auto}`,
+      tag: `ct-patron-out-${workerId}-${today}-${t}`,
       data: { ct: "clock_out", workerId, companyId: worker.companyId, dateKey: today },
-    });
+    }, `ct-patron-out-${workerId}-${today}-${t}`);
   }
 });
 
@@ -250,27 +327,21 @@ exports.onTrayNotifCreatePush = onDocumentWritten("trayNotifs/{notifId}", async 
   const after = event.data.after.data() || {};
   const userId = after.userId;
   if (!userId) return;
-  const u = await getUser(userId);
-  if (!u) return;
-  const token = u.fcmToken;
-  if (!token || typeof token !== "string") {
-    console.warn("onTrayNotifCreatePush: fcmToken yok", userId);
-    return;
-  }
   const title = after.title || "Bildirim";
   const body = after.body || "";
   if (!body) return;
-  await sendToToken(token, {
+  const tag = after.tag || `ct-tray-${event.params.notifId}`;
+  await notifyUser(userId, {
     title,
     body,
-    data: {
-      ct: after.kind || "shift_plan",
-      tag: after.tag || "",
-      notifId: event.params.notifId,
-      userId: String(userId),
-    },
-  });
+    tag,
+    data: { ct: after.kind || "shift_plan", notifId: event.params.notifId, userId: String(userId) },
+  }, after.tag ? after.tag : `tray-${event.params.notifId}`);
 });
+
+function fmtMoneyTr(n) {
+  return Number(n || 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 exports.onRequestWritePush = onDocumentWritten("requests/{requestId}", async (event) => {
   const requestId = event.params.requestId;
@@ -283,25 +354,22 @@ exports.onRequestWritePush = onDocumentWritten("requests/{requestId}", async (ev
   const companyId = after.companyId;
   if (!companyId) return;
 
-  // Yeni talep → patronlar
-  if (
-    !before &&
-    after.status === "pending" &&
-    (after.type === "hour" || after.type === "adv" || after.type === "leave")
-  ) {
+  // Yeni talep → patronlar + yetkili yöneticiler (istemcinin trayNotifs kaydıyla aynı anahtar: tek bildirim)
+  if (!before && after.status === "pending" && (after.type === "hour" || after.type === "adv" || after.type === "leave")) {
+    const users = await companyUsers(companyId);
     const mgrKey = after.type === "adv" ? "advances" : "requests";
-    const tokens = [
-      ...(await collectPatronTokens(companyId)),
-      ...(await collectManagerTokens(companyId, mgrKey, [after.userId], after.userId)),
-    ];
-    const worker = (await getUser(after.userId)) || {};
+    const recipients = mergeRecipients(
+      await collectPatronRecipients(companyId, users),
+      await collectManagerRecipients(companyId, mgrKey, [after.userId], after.userId, users)
+    );
+    const worker = users.find((u) => u.id === after.userId) || {};
     const wname = worker.name || "Çalışan";
     let title = "Yeni Talep";
     let body = "";
     if (after.type === "adv") {
-      const cur = (await admin.firestore().doc(`companies/${companyId}`).get()).data()?.settings?.currency || "₺";
+      const cur = (await db().doc(`companies/${companyId}`).get()).data()?.settings?.currency || "₺";
       title = "Avans Talebi";
-      body = `${wname} — ${cur}${Number(after.amount || 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      body = `${wname} — ${cur}${fmtMoneyTr(after.amount)}`;
       if (after.desc) body += "\n" + String(after.desc).slice(0, 120);
     } else if (after.type === "leave") {
       title = after.isHourlyLeave ? "Saatlik İzin Talebi" : "İzin Talebi";
@@ -314,24 +382,49 @@ exports.onRequestWritePush = onDocumentWritten("requests/{requestId}", async (ev
       body = `${wname} — ${after.dateKey || "Tarih ?"}`;
       if (after.note) body += "\n" + String(after.note).slice(0, 120);
     }
-    await sendMulticast(tokens, {
+    await notifyRecipients(recipients, {
       title,
       body,
+      tag: "ct-req-" + requestId,
       data: { ct: "request_new", requestId, companyId, userId: after.userId || "", reqType: after.type || "" },
-    });
+    }, "ct-req-" + requestId);
+    return;
+  }
+
+  // Yardıma geldim: onay gerekmez, patrona bilgi
+  if (!before && after.type === "help_visit") {
+    const users = await companyUsers(companyId);
+    const recipients = mergeRecipients(
+      await collectPatronRecipients(companyId, users),
+      await collectManagerRecipients(companyId, "requests", [after.userId], after.userId, users)
+    );
+    const worker = users.find((u) => u.id === after.userId) || {};
+    await notifyRecipients(recipients, {
+      title: "Yardım kaydı",
+      body: `${worker.name || "Çalışan"} vardiya dışında yardıma geldi${after.startTime || after.time ? " (" + (after.startTime || after.time) + ")" : ""}.`,
+      tag: "ct-req-" + requestId,
+      data: { ct: "request_new", requestId, companyId, userId: after.userId || "", reqType: "help_visit" },
+    }, "ct-req-" + requestId);
     return;
   }
 
   // Yeni vardiya takası → yetkili yöneticiler
   if (!before && after.status === "pending" && after.type === "shift_swap") {
-    const tokens = await collectManagerTokens(companyId, "shifts", [after.userId, after.peerId], after.userId);
-    if (!tokens.length) return;
+    const recipients = await collectManagerRecipients(companyId, "shifts", [after.userId, after.peerId], after.userId);
+    if (!recipients.length) return;
     const worker = (await getUser(after.userId)) || {};
-    await sendMulticast(tokens, {
+    await notifyRecipients(recipients, {
       title: "Vardiya Takas Talebi",
       body: `${worker.name || "Çalışan"} - ${after.myDateKey || "?"}`,
+      tag: "ct-req-" + requestId,
       data: { ct: "request_new", requestId, companyId, userId: after.userId || "", reqType: "shift_swap" },
-    });
+    }, "ct-req-" + requestId);
+    return;
+  }
+
+  // Fazla mesai kararı
+  if (after.type === "overtime" && before && before.status === "pending" && after.status !== "pending") {
+    await resolveOvertimeDecision(requestId, after);
     return;
   }
 
@@ -339,10 +432,10 @@ exports.onRequestWritePush = onDocumentWritten("requests/{requestId}", async (ev
   if (
     before &&
     before.status === "pending" &&
-    (after.status === "approved" || after.status === "rejected")
+    (after.status === "approved" || after.status === "rejected") &&
+    after.type !== "overtime"
   ) {
     const u = await getUser(after.userId);
-    const token = u?.fcmToken;
     const approved = after.status === "approved";
     const verdict = approved ? "onaylandı" : "reddedildi";
     const uName = u?.name || "Personel";
@@ -351,31 +444,246 @@ exports.onRequestWritePush = onDocumentWritten("requests/{requestId}", async (ev
     if (after.type === "adv") {
       title = "Avans Talebi";
       if (after.amount != null) {
-        const comp = await admin.firestore().doc(`companies/${companyId}`).get();
+        const comp = await db().doc(`companies/${companyId}`).get();
         const cur = comp.data()?.settings?.currency || "₺";
-        const amt = `${cur}${Number(after.amount).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-        body = `Sayın ${uName}, ${amt} tutarındaki avans talebiniz ${verdict}.`;
+        body = `Sayın ${uName}, ${cur}${fmtMoneyTr(after.amount)} tutarındaki avans talebiniz ${verdict}.`;
       } else {
         body = `Sayın ${uName}, avans talebiniz ${verdict}.`;
       }
     } else if (after.type === "leave") {
-      title = "İzin Talebi";
-      let days = 1;
-      if (after.startDate && after.endDate) {
-        const a = new Date(after.startDate + "T12:00:00");
-        const b = new Date(after.endDate + "T12:00:00");
-        if (!isNaN(a) && !isNaN(b)) days = Math.max(1, Math.round((b - a) / 86400000) + 1);
+      title = after.isHourlyLeave ? "Saatlik İzin Talebi" : "İzin Talebi";
+      if (after.isHourlyLeave) {
+        body = `Sayın ${uName}, ${after.startDate || ""} ${after.startTime || ""}–${after.endTime || ""} saatlik izin talebiniz ${verdict}.`;
+      } else {
+        let days = 1;
+        if (after.startDate && after.endDate) {
+          const a = new Date(after.startDate + "T12:00:00");
+          const b = new Date(after.endDate + "T12:00:00");
+          if (!isNaN(a) && !isNaN(b)) days = Math.max(1, Math.round((b - a) / 86400000) + 1);
+        }
+        body = `Sayın ${uName}, ${days} günlük izin talebiniz ${verdict}.`;
       }
-      body = `Sayın ${uName}, ${days} günlük izin talebiniz ${verdict}.`;
-    } else {
+    } else if (after.type === "hour") {
       title = "Saat Düzenleme Talebi";
       body = `Sayın ${uName}, ${after.dateKey || "—"} günü için saat düzenleme talebiniz ${verdict}.`;
+    } else if (after.type === "shift_swap") {
+      if (after.byPatron && approved) return;
+      title = "Vardiya Takası";
+      body = `Sayın ${uName}, vardiya takası talebiniz ${verdict}.`;
+    } else if (after.type === "help_visit") {
+      return; // yardım kaydı onay akışı yok
     }
-    await sendToToken(token, {
+    const tag = "ct-myreq-" + requestId + "-" + (approved ? "ok" : "no");
+    await notifyRecipients([{ id: after.userId, tokens: userTokens(u) }], {
       title,
       body,
+      tag,
       data: { ct: "request_resolved", requestId, status: after.status, reqType: after.type || "" },
-    });
+    }, tag);
+  }
+});
+
+// ── Aynı cihaz jetonu iki kullanıcıda kalmasın (çıkış yapmadan hesap değişimi) ──
+exports.onUserTokenWrite = onDocumentWritten("users/{uid}", async (event) => {
+  if (!event.data.after.exists) return;
+  const uid = event.params.uid;
+  const before = event.data.before.exists ? event.data.before.data() : {};
+  const after = event.data.after.data() || {};
+  const prev = new Set(userTokens(before));
+  const added = userTokens(after).filter((t) => !prev.has(t));
+  if (!added.length) return;
+  for (const t of added) {
+    const hits = new Map();
+    const q1 = await db().collection("users").where("fcmTokens", "array-contains", t).get();
+    q1.forEach((d) => { if (d.id !== uid) hits.set(d.id, d.data()); });
+    const q2 = await db().collection("users").where("fcmToken", "==", t).get();
+    q2.forEach((d) => { if (d.id !== uid) hits.set(d.id, d.data()); });
+    for (const [otherId, u] of hits) {
+      const patch = { fcmTokens: FV().arrayRemove(t) };
+      if (u.fcmToken === t) patch.fcmToken = FV().delete();
+      try { await db().doc(`users/${otherId}`).set(patch, { merge: true }); } catch (e) { console.warn("token move", e.message); }
+    }
+  }
+});
+
+// ── Vardiya bitişi / fazla mesai ──
+// İstemci girişte vardiyaya planEndAt (ms) yazar. Açık vardiya varsa shiftWatch/{uid} tutulur.
+const OT_REMIND_AFTER_MIN = 2;     // vardiya bitişinden sonra personele hatırlatma
+const OT_ASK_AFTER_MIN_DEF = 15;   // hatırlatmadan sonra patrona soru
+const OT_AUTO_OUT_AFTER_MIN_DEF = 60; // patron yanıtlamazsa otomatik çıkış
+
+function findOpenShift(data_) {
+  const keys = Object.keys(data_ || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().slice(-3).reverse();
+  for (const k of keys) {
+    const rec = normalizeRec(data_[k]);
+    for (let i = rec.shifts.length - 1; i >= 0; i--) {
+      const s = rec.shifts[i];
+      if (s && s.start && !s.end && s.silent !== true) return { dateKey: k, idx: i, shift: s };
+    }
+  }
+  return null;
+}
+
+async function syncShiftWatch(worker, data_) {
+  const ref = db().doc(`shiftWatch/${worker.id}`);
+  const open = findOpenShift(data_);
+  const planEndAt = open ? Number(open.shift.planEndAt) : NaN;
+  if (!open || !Number.isFinite(planEndAt) || planEndAt <= 0) {
+    const snap = await ref.get();
+    if (snap.exists) await ref.delete();
+    return;
+  }
+  const key = `${open.dateKey}#${open.idx}#${open.shift.start}`;
+  const snap = await ref.get();
+  if (snap.exists && snap.data().key === key && snap.data().planEndAt === planEndAt) return;
+  await ref.set({
+    key,
+    userId: worker.id,
+    companyId: worker.companyId,
+    dateKey: open.dateKey,
+    idx: open.idx,
+    start: open.shift.start,
+    planEnd: open.shift.planEnd || istanbulHHMM(planEndAt),
+    planEndAt,
+    shiftName: open.shift.planName || "",
+    stage: 0,
+    updatedAt: FV().serverTimestamp(),
+  });
+}
+
+/** Açık vardiyayı planlanan bitişte kapatır (transaction). */
+async function autoClockOut(userId, dateKey, idx, start, endHHMM, reason) {
+  const ref = db().doc(`records/${userId}`);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return false;
+    const data_ = snap.data().data_ || {};
+    const rec = normalizeRec(data_[dateKey]);
+    const shifts = [...rec.shifts];
+    let i = idx;
+    if (!shifts[i] || shifts[i].start !== start) i = shifts.findIndex((s) => s && s.start === start && !s.end);
+    if (i < 0 || !shifts[i] || shifts[i].end) return false;
+    shifts[i] = { ...shifts[i], end: endHHMM, autoOut: true, autoOutReason: reason || "overtime_denied", autoOutAt: Date.now() };
+    tx.update(ref, new admin.firestore.FieldPath("data_", dateKey), { ...rec, shifts });
+    return true;
+  });
+}
+
+async function companySettings(companyId) {
+  const doc = await db().doc(`companies/${companyId}`).get();
+  return (doc.exists && doc.data().settings) || {};
+}
+
+async function resolveOvertimeDecision(requestId, req) {
+  const wref = db().doc(`shiftWatch/${req.userId}`);
+  const w = await wref.get();
+  const approved = req.status === "approved";
+  if (approved) {
+    if (w.exists && w.data().otRequestId === requestId) await wref.set({ stage: 9, decidedAt: FV().serverTimestamp() }, { merge: true });
+    await notifyUser(req.userId, {
+      title: "Fazla mesai",
+      body: `Fazla mesai yapmana izin verildi. İşin bitince çıkış yapmayı unutma.`,
+      tag: `ct-myreq-${requestId}-ok`,
+      data: { ct: "request_resolved", requestId, status: req.status, reqType: "overtime" },
+    }, `ct-myreq-${requestId}-ok`);
+    return;
+  }
+  const done = await autoClockOut(req.userId, req.dateKey, Number(req.shiftIdx), req.shiftStart, req.planEnd, "overtime_denied");
+  if (w.exists && w.data().otRequestId === requestId) await wref.set({ stage: 10, decidedAt: FV().serverTimestamp() }, { merge: true });
+  await notifyUser(req.userId, {
+    title: "Fazla mesai",
+    body: done
+      ? `Fazla mesaiye izin verilmedi. Çıkışın ${req.planEnd} olarak otomatik yapıldı.`
+      : `Fazla mesaiye izin verilmedi.`,
+    tag: `ct-myreq-${requestId}-no`,
+    data: { ct: "request_resolved", requestId, status: req.status, reqType: "overtime" },
+  }, `ct-myreq-${requestId}-no`);
+}
+
+exports.shiftEndWatch = onSchedule({ schedule: "every 5 minutes", timeZone: "Europe/Istanbul", retryCount: 0 }, async () => {
+  const now = Date.now();
+  const qs = await db().collection("shiftWatch").where("planEndAt", "<=", now - OT_REMIND_AFTER_MIN * 60000).get();
+  for (const doc of qs.docs) {
+    const w = doc.data() || {};
+    try {
+      const uid = w.userId || doc.id;
+      if (w.stage >= 9) continue;
+      const settings = await companySettings(w.companyId);
+      if (settings.overtimeWatchOff === true) continue;
+      const askAfter = Number(settings.overtimeAskAfterMin) > 0 ? Number(settings.overtimeAskAfterMin) : OT_ASK_AFTER_MIN_DEF;
+      const autoAfter = Number(settings.overtimeAutoOutMin) > 0 ? Number(settings.overtimeAutoOutMin) : OT_AUTO_OUT_AFTER_MIN_DEF;
+      // Vardiya hâlâ açık mı? (records doğrulaması)
+      const rsnap = await db().doc(`records/${uid}`).get();
+      const open = rsnap.exists ? findOpenShift(rsnap.data().data_ || {}) : null;
+      if (!open || open.dateKey !== w.dateKey || open.shift.start !== w.start) {
+        await doc.ref.delete();
+        continue;
+      }
+      const worker = (await getUser(uid)) || {};
+      if (!worker.companyId || worker.terminatedAt) { await doc.ref.delete(); continue; }
+      const name = worker.name || "Personel";
+      const shiftLbl = w.shiftName ? `${w.shiftName} (${w.planEnd})` : w.planEnd;
+
+      if (!w.stage) {
+        await notifyUser(uid, {
+          title: "Vardiyan bitti",
+          body: `Sayın ${name}, ${shiftLbl} vardiyan sona erdi. Çıkış yapmayı unutma.`,
+          tag: `ct-myshift-end-${uid}-${w.dateKey}`,
+          data: { ct: "shift_end_reminder", dateKey: w.dateKey },
+        }, `otrem-${doc.id}-${w.key}`);
+        await doc.ref.set({ stage: 1, remindedAt: now }, { merge: true });
+        continue;
+      }
+      if (w.stage === 1 && now >= Number(w.remindedAt || now) + askAfter * 60000) {
+        const rid = pushKeyId(`ot_${uid}_${w.dateKey}_${w.idx}_${String(w.start).replace(":", "")}`);
+        const rref = db().doc(`requests/${rid}`);
+        const exists = (await rref.get()).exists;
+        if (!exists) {
+          await rref.set({
+            id: rid,
+            type: "overtime",
+            status: "pending",
+            userId: uid,
+            companyId: worker.companyId,
+            branchId: worker.branchId || "main",
+            dateKey: w.dateKey,
+            shiftIdx: w.idx,
+            shiftStart: w.start,
+            planEnd: w.planEnd,
+            planEndAt: w.planEndAt,
+            shiftName: w.shiftName || "",
+            note: `${shiftLbl} bitti, çıkış yapılmadı`,
+            autoOutAt: now + autoAfter * 60000,
+            createdAt: new Date().toISOString(),
+            bySystem: true,
+          });
+        }
+        const users = await companyUsers(worker.companyId);
+        const recipients = mergeRecipients(
+          await collectPatronRecipients(worker.companyId, users),
+          await collectManagerRecipients(worker.companyId, "shifts", [uid], uid, users)
+        );
+        await notifyRecipients(recipients, {
+          title: "Fazla mesai onayı",
+          body: `${name} vardiyası ${w.planEnd} saatinde bitti ama çıkış yapmadı. Personelin fazla mesai yapmasına izin verilsin mi? (${autoAfter} dk içinde yanıt yoksa çıkışı otomatik yapılır)`,
+          tag: "ct-req-" + rid,
+          data: { ct: "request_new", requestId: rid, companyId: worker.companyId, userId: uid, reqType: "overtime" },
+        }, "ct-req-" + rid);
+        await doc.ref.set({ stage: 2, askedAt: now, otRequestId: rid }, { merge: true });
+        continue;
+      }
+      if (w.stage === 2 && now >= Number(w.askedAt || now) + autoAfter * 60000) {
+        const rref = db().doc(`requests/${w.otRequestId}`);
+        const rs = await rref.get();
+        if (rs.exists && rs.data().status === "pending") {
+          // Yanıt yok → izin verilmedi say: istek reddedildi olarak kapanır, tetik otomatik çıkışı yapar
+          await rref.set({ status: "rejected", resolvedAt: new Date().toISOString(), autoResolved: true, resolveNote: "Süre doldu, yanıt verilmedi" }, { merge: true });
+        }
+        await doc.ref.set({ stage: 3, timeoutAt: now }, { merge: true });
+      }
+    } catch (e) {
+      console.warn("shiftEndWatch", doc.id, e.message);
+    }
   }
 });
 

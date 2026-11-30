@@ -9678,6 +9678,11 @@
                 <div id="pa-force-update-editor"></div>
               </div>
               <div class="card" style="margin-bottom:16px;">
+                <div class="section-hd">Sürüm notları (Yenilikler)</div>
+                <p style="font-size:12px;color:var(--text3);line-height:1.5;margin:0 0 12px;">Yenilikler penceresini tamamen açıp kapatın; her maddenin kime görüneceğini seçin.</p>
+                <div id="pa-release-notes-editor"></div>
+              </div>
+              <div class="card" style="margin-bottom:16px;">
                 <div class="section-hd">Tarife ücretleri</div>
                 <p style="font-size:12px;color:var(--text3);line-height:1.5;margin:0 0 12px;">Site fiyat kartları ve hesap isteği buradan değişir. Açık şirketlerin süresi değişmez. Yıllık = aylık × 10. KDV hariç.</p>
                 <div id="pa-tariff-editor"></div>
@@ -9910,6 +9915,7 @@
                 Vardiya giriş ve çıkış hatırlatmaları için bu cihazda bildirim izni gerekir. İzin verdiğinizde mesai uyarıları planlanır.
               </div>
               <div id="native-push-detail" style="display:none;"></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px;"><button type="button" class="btn btn-secondary btn-sm" onclick="playInAppNotifySound(true)">🔔 Bildirim sesini dinle</button><button type="button" class="btn btn-secondary btn-sm" onclick="openNotifSoundSettings()">Sesi değiştir</button></div>
               <button type="button" class="btn btn-primary btn-sm" onclick="registerMesaiNotifPermission()" style="width:100%;">
                 Mesai Bildirimlerine İzin Ver
               </button>
@@ -10207,8 +10213,11 @@
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
     const APP_VERSION_FALLBACK = "1.1.31"; // release.ps1 tarafından otomatik güncellenir
+    /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
+    const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
-      try { const v = window.AndroidUpdater && window.AndroidUpdater.getVersionName && window.AndroidUpdater.getVersionName(); if (v) return String(v); } catch (e) {}
+      const cmp = (a, b) => { const pa = String(a).split(".").map(n => parseInt(n, 10) || 0), pb = String(b).split(".").map(n => parseInt(n, 10) || 0); for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; } return 0; };
+      try { const v = window.AndroidUpdater && window.AndroidUpdater.getVersionName && window.AndroidUpdater.getVersionName(); if (v) return cmp(APP_VERSION_FALLBACK, v) > 0 ? APP_VERSION_FALLBACK : String(v); } catch (e) {}
       return APP_VERSION_FALLBACK;
     })();
     async function reportCurrentAppVersion() {
@@ -10557,7 +10566,45 @@
       }
       return _auth.signInWithPhoneNumber(e164, verifier);
     }
+    let _ctNotifAudio = null, _ctNotifAudioAt = 0;
+    /** Uygulamaya özel bildirim sesi (APK: res/raw/lperson_notify, web: lperson-notify.mp3). */
+    function playInAppNotifySound(force) {
+      try {
+        const now = Date.now();
+        if (!force && now - _ctNotifAudioAt < 1500) return;
+        _ctNotifAudioAt = now;
+        if (window.AndroidNotifyWatch && AndroidNotifyWatch.playSound) { AndroidNotifyWatch.playSound(); return; }
+        if (!_ctNotifAudio) _ctNotifAudio = new Audio("lperson-notify.mp3");
+        _ctNotifAudio.currentTime = 0;
+        const p = _ctNotifAudio.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) {}
+    }
+    function openNotifSoundSettings() {
+      try {
+        if (window.AndroidNotifyWatch && AndroidNotifyWatch.openSoundSettings) { AndroidNotifyWatch.openSoundSettings(); return; }
+      } catch (e) {}
+      showToast("Bildirim sesi telefon ayarlarından değiştirilebilir (uygulamanın yeni sürümünde)", "warn");
+    }
+    function markFcmActive(on) {
+      try { window.__ctFcmActive = !!on; localStorage.setItem("ct_fcm_on", on ? "1" : "0"); } catch (e) {}
+      try { if (window.AndroidNotifyWatch && AndroidNotifyWatch.setFcmActive) AndroidNotifyWatch.setFcmActive(!!on); } catch (e) {}
+    }
+    /** Sunucu (Cloud Functions) FCM ile gönderdiği bildirim türleri: FCM etkinken yerel dinleyiciler tepsiye ikinci kart basmaz. */
+    function fcmOwnsTag(tg) {
+      if (!tg || !window.AndroidNotifyWatch) return false;
+      let on = !!window.__ctFcmActive;
+      try { if (!on) on = localStorage.getItem("ct_fcm_on") === "1"; } catch (e) {}
+      if (!on) return false;
+      if (/^ct-(task-rem|mytask-rt|mytask-rtime|myclock|remote-login)/.test(tg)) return false;
+      return /^ct-(req-|patron-in-|patron-out-|myreq-|task-|swap-peer|mytask-|myshift-|mgr-)/.test(tg);
+    }
     async function persistResetFcmTokenOnLogout(uid) {
+      try {
+        const tok = window.__lastFcmToken || (DB.users || []).find(u => u.id === uid)?.fcmToken;
+        markFcmActive(false);
+        if (tok && _fbReady && uid) await fsSetDoc("users", uid, { fcmTokens: firebase.firestore.FieldValue.arrayRemove(tok) }, { merge: true });
+      } catch (e) { console.warn("fcmTokens remove:", e); }
       const token = window.__lastFcmToken || (DB.users || []).find(u => u.id === uid)?.fcmToken || (DB.users || []).find(u => u.id === uid)?.resetFcmToken;
       if (!token || !_fbReady || !uid) return;
       try {
@@ -11722,9 +11769,10 @@
       if (!pack?.LocalNotifications?.createChannel || _localNotifChannelReady) return;
       try {
         await pack.LocalNotifications.createChannel({
-          id: "ct_shift",
-          name: "Vardiya ve işyeri",
-          description: "Giriş/çıkış, talepler ve hatırlatmalar",
+          id: "lp_alert_v2",
+          name: "lPerson bildirimleri",
+          description: "Vardiya, görev, talep ve giriş/çıkış bildirimleri",
+          sound: "lperson_notify.ogg",
           importance: 4,
           visibility: 1,
           vibration: true,
@@ -12551,6 +12599,7 @@
       const k = String(tok || "").trim().toLowerCase();
       if (/^(patron|y[oö]netici|yonetici|manager)$/i.test(k)) return "patron";
       if (/^(herkes|all|everyone|genel)$/i.test(k)) return "all";
+      if (/^(personel|staff|çalışan|calisan|personeller)$/i.test(k)) return "staff";
       return "";
     }
     function parseWhatsNewItems(body) {
@@ -12576,7 +12625,7 @@
           items.push({ kind: "h", text: sec[1].trim(), audience: section });
           continue;
         }
-        const tagged = t.match(/^(?:[-*•]|\d+[.)])?\s*\[(all|herkes|patron|yonetici|yönetici|manager)\]\s*(.*)$/i);
+        const tagged = t.match(/^(?:[-*•]|\d+[.)])?\s*\[(all|herkes|patron|yonetici|yönetici|manager|personel|staff)\]\s*(.*)$/i);
         if (tagged) {
           const audience = parseWhatsNewAudienceToken(tagged[1]) || "all";
           const text = String(tagged[2] || "").replace(/\*\*(.+?)\*\*/g, "$1").trim();
@@ -12590,15 +12639,39 @@
       }
       return items;
     }
-    function filterWhatsNewItems(items) {
+    function wnItemKey(text) {
+      let h = 5381;
+      const t = String(text || "");
+      for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0;
+      return "k" + h.toString(36);
+    }
+    function releaseNotesCfg() {
+      const c = (DB && DB.platformConfig && DB.platformConfig.releaseNotes) || {};
+      return { enabled: c.enabled !== false, items: c.items || {} };
+    }
+    /** Görünürlük: all | staff (yalnız personel) | patron (patron + yöneticiler) | off (gizli). lpadmin seçimi nottaki başlığı ezer. */
+    function wnAudienceFor(it, ver) {
+      const ov = ver ? (releaseNotesCfg().items[String(ver).replace(/\./g, "_")] || {}) : {};
+      return ov[wnItemKey(it.text)] || it.audience || "all";
+    }
+    function filterWhatsNewItems(items, ver) {
       const seePatron = canSeePatronWhatsNew();
-      return (items || []).filter(it => it.audience !== "patron" || seePatron);
+      const isAdmin = currentUser?.role === "platformAdmin";
+      const isPatron = currentUser?.role === "patron";
+      return (items || []).filter(it => {
+        const a = wnAudienceFor(it, ver);
+        if (isAdmin) return a !== "off";
+        if (a === "off") return false;
+        if (a === "patron") return seePatron;
+        if (a === "staff") return !isPatron;
+        return true;
+      });
     }
-    function whatsNewVisibleItems(body) {
-      return filterWhatsNewItems(parseWhatsNewItems(body));
+    function whatsNewVisibleItems(body, ver) {
+      return filterWhatsNewItems(parseWhatsNewItems(body), ver);
     }
-    function whatsNewNotesHtml(body) {
-      const items = whatsNewVisibleItems(body);
+    function whatsNewNotesHtml(body, ver) {
+      const items = whatsNewVisibleItems(body, ver);
       if (!items.length) return "";
       let html = "", inList = false;
       items.forEach(it => {
@@ -12636,14 +12709,15 @@
       let items = [];
       try { items = await fetchReleaseNotesBetween(o.since || "", cur); } catch (e) { if (o.manual) showToast("Yenilikler alınamadı", "warn"); return false; }
       if (!o.since && items.length > 5) items = items.slice(0, 5);
-      items = items.filter(r => whatsNewVisibleItems(r.body).length);
+      if (!releaseNotesCfg().enabled && currentUser?.role !== "platformAdmin") { if (o.manual) showToast("Sürüm notları kapalı"); return false; }
+      items = items.filter(r => whatsNewVisibleItems(r.body, r.v).length);
       if (!items.length) { if (o.manual) showToast("Henüz not yok"); return false; }
       const body = items.map((r, i) => `<div style="background:var(--bg2);border:1px solid ${i === 0 ? "var(--accent)" : "var(--border)"};border-radius:12px;padding:10px 12px;margin-bottom:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
             <b style="font-family:var(--font-display);color:${i === 0 ? "var(--accent)" : "var(--text)"};">v${escHtml(r.v)}</b>
             <span style="font-size:10px;color:var(--text3);">${r.date ? escHtml(new Date(r.date).toLocaleDateString("tr-TR")) : ""}</span>
           </div>
-          <div style="font-size:12px;color:var(--text);line-height:1.5;">${whatsNewNotesHtml(r.body)}</div>
+          <div style="font-size:12px;color:var(--text);line-height:1.5;">${whatsNewNotesHtml(r.body, r.v)}</div>
         </div>`).join("");
       document.getElementById("modal-container").innerHTML = `
     <div class="modal-overlay">
@@ -12733,7 +12807,54 @@
       );
       startAppUpdateDownload();
     }
+    /** Yeni web sürümü var mı (APK gerekmeden). Varsa güncelleme bekleyen olarak işaretler. */
+    function maybeOfferWebOta(r, manual, ptr) {
+      try {
+        const wv = String(r && r.web || "");
+        if (!wv || appUpdateCmp(wv, APP_WEB_VERSION) <= 0) return false;
+        if (!(window.AndroidWebOta && AndroidWebOta.apply)) return false;
+        if (r.minNative && AndroidWebOta.nativeCode && AndroidWebOta.nativeCode() < r.minNative) return false;
+        _appUpdatePending = { latest: wv, url: "", installed: APP_WEB_VERSION, notes: String(r.webNotes || "").slice(0, 1200), kind: "web", manifest: r.webManifest || "https://lperson.web.app/ota/manifest.json" };
+        persistAppUpdatePending();
+        appUpdateSetLast("v" + wv + " mevcut");
+        appUpdateStatus("v" + wv + " mevcut.");
+        try { syncAppUpdateCardGo(); } catch (e) {}
+        try { syncStaffForceUpdateUi(); } catch (e) {}
+        if (manual) startAppUpdateDownload();
+        else if (ptr || localStorage.getItem("ct_app_update_skip") !== wv) showAppUpdateBar(wv, APP_WEB_VERSION, _appUpdatePending.notes, "", { ptr });
+        return true;
+      } catch (e) { console.warn("web ota", e); return false; }
+    }
+    function startWebOtaUpdate() {
+      const p = _appUpdatePending;
+      if (!p) return;
+      if (!window.AndroidWebOta) { location.reload(); return; }
+      try { if (AndroidWebOta.isBusy && AndroidWebOta.isBusy()) return; } catch (e) {}
+      window.onWebOtaProgress = (pct) => { try { if (window.onAppUpdateProgress) window.onAppUpdateProgress(Math.min(99, pct)); } catch (e) {} };
+      window.onWebOtaDone = (ok, msg) => {
+        if (ok) {
+          try { localStorage.setItem("ct_ota_done", String(msg || p.latest)); } catch (e) {}
+          try { clearAppUpdatePendingCache(); } catch (e) {}
+          try { if (window.onAppUpdateProgress) window.onAppUpdateProgress(100); } catch (e) {}
+        } else {
+          try { _qrUpdateDownloading = false; _qrUpdatePct = -1; } catch (e) {}
+          showToast("Güncelleme indirilemedi: " + (msg || "hata"), "warn");
+          try { syncStaffForceUpdateUi(); } catch (e) {}
+          try { syncAppUpdateCardGo(); } catch (e) {}
+        }
+      };
+      try { if (window.onAppUpdateProgress) window.onAppUpdateProgress(0); } catch (e) {}
+      try { AndroidWebOta.apply(p.manifest || "https://lperson.web.app/ota/manifest.json", String(p.latest || "")); }
+      catch (e) { showToast("Güncelleme başlatılamadı", "warn"); }
+    }
+    setTimeout(() => {
+      try {
+        const d = localStorage.getItem("ct_ota_done");
+        if (d) { localStorage.removeItem("ct_ota_done"); showToast("Uygulama güncellendi ✓ v" + APP_WEB_VERSION); }
+      } catch (e) {}
+    }, 2500);
     function startAppUpdateDownload() {
+      if (_appUpdatePending && _appUpdatePending.kind === "web") { startWebOtaUpdate(); return; }
       const raw = _appUpdatePending?.url;
       if (!raw) { showToast("Güncelleme adresi yok", "warn"); return; }
       const url = preferHostingApkUrl(raw, _appUpdatePending?.latest);
@@ -12814,7 +12935,7 @@
         const j = await res.json();
         const v = String(j.version || "").replace(/^v/i, "");
         if (!v || !j.apkUrl) throw new Error("version.json eksik");
-        return { latest: v, url: j.apkUrl, notes: String(j.notes || ""), src: "site" };
+        return { latest: v, url: j.apkUrl, notes: String(j.notes || ""), src: "site", web: String(j.webVersion || "").replace(/^v/i, ""), webNotes: String(j.webNotes || ""), webManifest: String(j.webManifest || ""), minNative: Number(j.minNativeCode || 0) };
       } catch (e) { err1 = e; }
       try {
         const res = await fetch("https://api.github.com/repos/" + APP_UPDATE_REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" });
@@ -12836,6 +12957,7 @@
         localStorage.setItem("ct_app_update_checked", String(Date.now()));
         const latest = r.latest;
         if (!latest || appUpdateCmp(latest, installed) <= 0) {
+          if (maybeOfferWebOta(r, manual, ptr)) return;
           clearAppUpdatePendingCache();
           _qrUpdateDownloading = false;
           _qrUpdatePct = -1;
@@ -12910,7 +13032,6 @@
           });
           pack.PushNotifications.addListener("registrationError", (err) => console.warn("FCM registrationError", err));
           pack.PushNotifications.addListener("pushNotificationReceived", (note) => {
-            if (pack?.Capacitor?.isNativePlatform?.() || window.AndroidNotifyWatch) return;
             const data = note?.data || {};
             const title = note?.title || note?.notification?.title || "";
             const body = note?.body || note?.notification?.body || "";
@@ -12922,7 +13043,9 @@
             else if (ct === "clock_out") tag = "ct-patron-out-" + (data.workerId || "") + "-" + (data.dateKey || "") + "-" + clockTime;
             else if (ct === "request_new") tag = "ct-req-" + (data.requestId || "");
             else if (ct === "request_resolved") tag = "ct-myreq-" + (data.requestId || "") + "-" + (data.status === "approved" ? "ok" : "no");
-            void notifyDeviceNow(title, body, tag);
+            if (data.tag) tag = String(data.tag);
+            void notifyDeviceNow(title, body, tag, { fromPush: true });
+            if (!window.AndroidNotifyWatch) playInAppNotifySound();
           });
           pack.PushNotifications.addListener("pushNotificationActionPerformed", (ev) => {
             try { handleNotificationOpen(ev?.notification?.data || ev?.notification || {}); } catch (e) {}
@@ -13065,6 +13188,8 @@
         if (ix >= 0) DB.users[ix] = { ...DB.users[ix], fcmToken: token };
         currentUser.fcmToken = token;
         localCacheSave();
+        try { await fsSetDoc("users", currentUser.id, { fcmTokens: firebase.firestore.FieldValue.arrayUnion(token) }, { merge: true }); } catch (e2) { console.warn("fcmTokens:", e2); }
+        markFcmActive(true);
       } catch (e) {
         console.warn("FCM token Firestore:", e);
       }
@@ -13934,6 +14059,46 @@
         DB.platformConfig.siteVisibility = siteVisibility;
         localCacheSave(); applySiteVisibility();
         showToast(siteVisibility.enabled ? "Site tanıtımı, özellikler ve fiyatlar açıldı ✓" : "Site tanıtımı, özellikler ve fiyatlar gizlendi ✓");
+      } catch (e) { showToast("Kayıt hatası: " + (e._friendlyMsg || e.message), "warn"); }
+    }
+    let _paRnReleases = null;
+    async function renderPaReleaseNotesEditor(reload) {
+      const el = document.getElementById("pa-release-notes-editor");
+      if (!el) return;
+      const cfg = releaseNotesCfg();
+      const head = `<label style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text);margin-bottom:10px;"><input id="pa-rn-enabled" type="checkbox" ${cfg.enabled ? "checked" : ""} style="width:18px;height:18px;accent-color:var(--accent);"/> Yenilikler penceresi açık</label>`;
+      if (!_paRnReleases || reload) {
+        el.innerHTML = head + '<div style="font-size:12px;color:var(--text3);">Notlar yükleniyor…</div>';
+        try { _paRnReleases = await fetchReleaseNotesBetween("", "9999"); } catch (e) { _paRnReleases = []; el.innerHTML = head + '<div style="font-size:12px;color:var(--text3);">Notlar alınamadı.</div><button type="button" class="btn btn-primary btn-sm" style="margin-top:10px;" onclick="savePaReleaseNotes()">Kaydet</button>'; return; }
+      }
+      const opt = (v, cur, lbl) => `<option value="${v}"${v === cur ? " selected" : ""}>${lbl}</option>`;
+      const rows = (_paRnReleases || []).slice(0, 10).map(r => {
+        const items = parseWhatsNewItems(r.body).filter(it => it.kind === "li" || it.kind === "p");
+        if (!items.length) return "";
+        return `<div style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px;"><b style="font-size:12px;">v${escHtml(r.v)}</b>` + items.map(it => {
+          const cur = wnAudienceFor(it, r.v);
+          return `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:6px;font-size:12px;"><span style="flex:1;">${escHtml(it.text)}</span><select class="pa-rn-sel" data-ver="${escHtml(String(r.v).replace(/\./g, "_"))}" data-key="${wnItemKey(it.text)}" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:4px 6px;font-size:11px;">${opt("all", cur, "Herkes")}${opt("staff", cur, "Sadece personel")}${opt("patron", cur, "Sadece patron")}${opt("off", cur, "Gizli")}</select></div>`;
+        }).join("") + "</div>";
+      }).join("");
+      el.innerHTML = head + (rows || '<div style="font-size:12px;color:var(--text3);">Not bulunamadı.</div>') + '<div style="display:flex;gap:8px;margin-top:10px;"><button type="button" class="btn btn-primary btn-sm" onclick="savePaReleaseNotes()">Kaydet</button><button type="button" class="btn btn-secondary btn-sm" onclick="renderPaReleaseNotesEditor(true)">Yenile</button></div>';
+    }
+    async function savePaReleaseNotes() {
+      if (currentUser?.role !== "platformAdmin") return;
+      const enabled = !!document.getElementById("pa-rn-enabled")?.checked;
+      const items = JSON.parse(JSON.stringify(releaseNotesCfg().items || {}));
+      document.querySelectorAll(".pa-rn-sel").forEach(sel => {
+        const v = sel.dataset.ver, k = sel.dataset.key;
+        if (!v || !k) return;
+        if (!items[v]) items[v] = {};
+        items[v][k] = sel.value;
+      });
+      try {
+        if (!_fbReady) throw new Error("Firebase hazır değil");
+        await fsSetDoc("platform", "config", { releaseNotes: { enabled, items } }, { merge: true });
+        if (!DB.platformConfig) DB.platformConfig = {};
+        DB.platformConfig.releaseNotes = { enabled, items };
+        localCacheSave();
+        showToast("Sürüm notu ayarları kaydedildi ✓");
       } catch (e) { showToast("Kayıt hatası: " + (e._friendlyMsg || e.message), "warn"); }
     }
     async function savePlatformForceStaffUpdate() {
@@ -15419,8 +15584,9 @@ service cloud.firestore {
       }
       return false;
     }
-    async function notifyDeviceNow(title, body, tag) {
+    async function notifyDeviceNow(title, body, tag, opts) {
       const tg = String(tag || "");
+      if (!(opts && opts.fromPush) && fcmOwnsTag(tg)) { try { updateReqNotifDot(); } catch (e) {} return; }
       const isPatronAlert = tg.startsWith("ct-patron-in-") || tg.startsWith("ct-patron-out-") || tg === "ct-remote-login" || tg.startsWith("ct-req-") || tg.startsWith("ct-task-");
       if (isPatronAlert && currentUser?.role !== "patron" && !_managerMayReceiveTag(tg)) return;
       if ((tg.startsWith("ct-myreq-") || tg.startsWith("ct-swap-peer") || tg.startsWith("ct-myshift-") || tg.startsWith("ct-mytask-")) && currentUser?.role !== "calisan") return;
@@ -15472,7 +15638,7 @@ service cloud.firestore {
                   title: t,
                   body: b,
                   extra: { tag: tagStr, page: targetPage },
-                  channelId: "ct_shift",
+                  channelId: "lp_alert_v2",
                   ...androidLocalNotifExtras(),
                   iconColor: androidNotifAccent(tagStr),
                 }],
@@ -15483,8 +15649,9 @@ service cloud.firestore {
         return;
       }
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        playInAppNotifySound();
         try {
-          const n = new Notification(t, { body: b, tag: tagStr, data: { tag: tagStr, page: targetPage } });
+          const n = new Notification(t, { body: b, tag: tagStr, data: { tag: tagStr, page: targetPage }, silent: true });
           n.onclick = () => {
             try { window.focus(); } catch (e) {}
             handleNotificationOpen({ tag: tagStr, page: targetPage });
@@ -15691,7 +15858,9 @@ service cloud.firestore {
       }
       const tpl = typeof getEffectiveShiftTemplate === "function" ? getEffectiveShiftTemplate(dateKey, workerId) : null;
       if (!tpl || !tpl.startTime) return action === "swap" ? "takas" : "";
-      return `${tpl.startTime}${tpl.endTime ? "–" + tpl.endTime : ""}`;
+      const tm = `${tpl.startTime}${tpl.endTime ? "–" + tpl.endTime : ""}`;
+      const nm = String(tpl.name || "").trim();
+      return nm ? `${nm} (${tm})` : tm;
     }
     const pendingShiftPlanNotifs = new Map();
     function snapShiftPlanCellState(workerId, dateKey) {
@@ -15802,7 +15971,7 @@ service cloud.firestore {
             body = platformNotif("worker_shift_plan_swap", { name, date, shift: label });
           } else body = platformNotif("worker_shift_plan_body", { name, date, shift: shift || "—" });
         } else {
-          const dates = days.map(d => fmtDateTR(d.dateKey)).join(", ");
+          const dates = days.slice(0, 7).map(d => { const sh = d.action === "clear" ? "" : describeShiftCellForNotif(workerId, d.dateKey, d.action); return fmtDateTR(d.dateKey) + (d.action === "clear" ? " (kaldırıldı)" : sh ? " " + sh : ""); }).join(", ") + (days.length > 7 ? " …" : "");
           body = platformNotif("worker_shift_plan_body_multi", { name, dates });
         }
         payloads.push({
@@ -15822,7 +15991,7 @@ service cloud.firestore {
       const worker = DB.users.find(u => u.id === r.userId);
       const name = worker?.name || "Çalışan";
       if (r.type === "help_visit") {
-        return { title: "Yardım kaydı", body: `${name} vardiya dışında yardıma geldi${r.time ? " (" + r.time + ")" : ""}. Onayın bekleniyor.` };
+        return { title: "Yardım kaydı", body: `${name} vardiya dışında yardıma geldi${r.time ? " (" + r.time + ")" : ""}.` };
       }
       const cur = getCurrency();
       let title = "";
@@ -15909,6 +16078,9 @@ service cloud.firestore {
       } else if (typ === "leave") {
         title = platformNotif("worker_req_leave_title");
         body = platformNotif("worker_req_leave_body", { name: nm, days: leaveRequestDayCount(r), verdict });
+      } else if (typ === "overtime") {
+        title = "Fazla mesai";
+        body = approved ? "Fazla mesai yapmana izin verildi. İşin bitince çıkış yapmayı unutma." : "Fazla mesaiye izin verilmedi. Çıkışın vardiya bitiş saatiyle otomatik yapılır.";
       } else if (typ === "hour") {
         title = platformNotif("worker_req_hour_title");
         body = platformNotif("worker_req_hour_body", { name: nm, date: r.dateKey || "—", verdict });
@@ -16043,6 +16215,9 @@ service cloud.firestore {
       } else if (typ === "leave") {
         title = platformNotif("worker_req_leave_title");
         body = platformNotif("worker_req_leave_body", { name: nm, days: leaveRequestDayCount(r), verdict });
+      } else if (typ === "overtime") {
+        title = "Fazla mesai";
+        body = approved ? "Fazla mesai yapmana izin verildi. İşin bitince çıkış yapmayı unutma." : "Fazla mesaiye izin verilmedi. Çıkışın vardiya bitiş saatiyle otomatik yapılır.";
       } else if (typ === "hour") {
         title = platformNotif("worker_req_hour_title");
         body = platformNotif("worker_req_hour_body", { name: nm, date: r.dateKey || "—", verdict });
@@ -17729,6 +17904,7 @@ service cloud.firestore {
       if (_paTab === "app") {
         renderPaSiteVisibilityEditor();
         renderPaForceUpdateEditor();
+        try { renderPaReleaseNotesEditor(); } catch (e) { console.warn("rn editor", e); }
         renderPlatformNotifEditor();
         renderPaTariffEditor();
         renderPaPayoutEditor();
@@ -23148,7 +23324,7 @@ service cloud.firestore {
             const worker = DB.users.find(u=>u.id===r.userId);
             const col = worker?.color||"#5b9cf6";
             const init = (worker?.name||"?").split(" ").map(c=>c[0]).join("").slice(0,2).toUpperCase();
-            const typeLabel = r.type === "adv" ? "Avans" : r.type === "leave" ? "İzin" : r.type === "help_visit" ? "Yardım" : r.type === "shift_swap" ? "Takas" : "Saat";
+            const typeLabel = r.type === "adv" ? "Avans" : r.type === "leave" ? "İzin" : r.type === "help_visit" ? "Yardım" : r.type === "shift_swap" ? "Takas" : r.type === "overtime" ? "Mesai" : "Saat";
             const val = r.type === "adv" ? fmtMoney(r.amount) : r.type === "leave" ? `${r.startDate || "—"} → ${r.endDate || "—"}` : ((r.hours || "") + "s");
             return `<div class="pdb-req-row">
               <div class="pdb-req-av" style="background:${col}22;color:${col};">${init}</div>
@@ -24041,6 +24217,7 @@ service cloud.firestore {
             cellContent = `<span class="splan-swap-done-badge">⇄ Takas</span>` + cellContent;
           }
 
+          cellContent += hourlyLeaveBadgeHtml(w.id, d.key, "span");
           const pendingSwaps = getPendingShiftSwapsForCell(w.id, d.key);
           if (pendingSwaps.length) {
             const sw = pendingSwaps[0];
@@ -24517,6 +24694,7 @@ service cloud.firestore {
           if (!isLeave && !isPubHol) bg = "rgba(232,121,249,0.16)";
           subLines = `<div class="splan-swap-done-badge">⇄ Takas</div>` + subLines;
         }
+        subLines += hourlyLeaveBadgeHtml(w.id, dateKey, "div");
         const pendingSwaps = getPendingShiftSwapsForCell(w.id, dateKey);
         if (pendingSwaps.length) {
           const sw = pendingSwaps[0];
@@ -24884,6 +25062,7 @@ service cloud.firestore {
           date: dateKey,
           userId: workerId,
           name: tpl.name,
+          qrLocId: tpl.qrLocId || "",
           startTime: tpl.startTime,
           endTime: tpl.endTime,
           expectedHours: tpl.expectedHours,
@@ -27848,6 +28027,7 @@ service cloud.firestore {
       if (type === "adv") return "Avans talebi";
       if (type === "shift_swap") return "Vardiya takası";
       if (type === "help_visit") return "Yardım";
+      if (type === "overtime") return "Fazla mesai";
       return "Talep";
     }
     function perfKindLabel(kind) {
@@ -32501,7 +32681,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           <div class="field"><label>Vardiya Başlangıcı</label><input type="time" id="tpl-start" value="${t?.startTime||""}"/></div>
           <div class="field"><label>Vardiya Bitişi</label><input type="time" id="tpl-end" value="${t?.endTime||""}"/></div>
         </div>
-        <div class="field"><label>Günlük Beklenen Çalışma (saat)</label><input type="number" id="tpl-hours" min="0" max="24" step="0.5" value="${t?.expectedHours??8}"/></div>
+        ${qrLocTplFieldHtml(t)}<div class="field"><label>Günlük Beklenen Çalışma (saat)</label><input type="number" id="tpl-hours" min="0" max="24" step="0.5" value="${t?.expectedHours??8}"/></div>
         <div class="field">
           <label>Aşamalı görev</label>
           <div style="font-size:11px;color:var(--text3);margin:-2px 0 8px;line-height:1.45;">Bu vardiyayı alan personel durakları sırayla üstlenir. Saat yazılırsa o saatte hatırlatma gider. Hazır rota seçince duraklar buraya gelir.</div>
@@ -32660,6 +32840,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         if (!m) { showToast("Ay seçin", "warn"); return null; }
         tpl.monthKey = m;
       }
+      try { const ql = document.getElementById("tpl-qrloc"); if (ql) tpl.qrLocId = ql.value || ""; } catch (e) {}
       return tpl;
     }
 
@@ -33218,6 +33399,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         }
         const labelEl = document.getElementById("qr-company-label");
         if (labelEl) labelEl.textContent = getCompanyDisplayName(branchId);
+        try { renderQrLocationsCard(patronCard, comp, epoch, branchId); } catch (e) { console.warn("qrloc", e); }
         const shortCode = (comp.id || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
         const codeEl = document.getElementById("company-code-display");
         if (codeEl) codeEl.textContent = shortCode || comp.id.slice(0, 8).toUpperCase();
@@ -33449,6 +33631,142 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       a.click();
     }
 
+
+    // ─── Konum QR'ları: her vardiya şablonuna bir konum QR'ı atanabilir ───
+    function getQrLocations() {
+      const st = getBranchSettings(getEffectiveBranchId()) || {};
+      return Array.isArray(st.qrLocations) ? st.qrLocations.filter(x => x && x.id) : [];
+    }
+    function getQrLocationsForUser(uid) {
+      const u = (DB.users || []).find(x => x.id === uid) || currentUser;
+      const st = getBranchSettings(normalizeUserBranchId(u)) || {};
+      return Array.isArray(st.qrLocations) ? st.qrLocations.filter(x => x && x.id) : [];
+    }
+    function buildLocationQrLine(compId, inOut, epoch, branchId, locId) {
+      const base = buildPatronClockQrLine(compId, inOut, epoch, branchId).replace(/^LP2;/, "LPL;");
+      return base + ";" + String(locId).replace(/[^A-Za-z0-9_-]/g, "");
+    }
+    /** Personelin o günkü vardiyasına atanmış konum QR'ı (yoksa ""). */
+    function shiftQrLocIdFor(uid, dateKey) {
+      let tpl = null;
+      try { tpl = getEffectiveShiftTemplate(dateKey, uid); } catch (e) {}
+      if (!tpl) return "";
+      if (tpl.qrLocId) return String(tpl.qrLocId);
+      // Günlük kopya (plan değişikliği / takas) konum taşımıyorsa aynı ad ve saatli kayıtlı şablona bak
+      const all = getSettings().shiftTemplates || [];
+      const twin = all.find(t => t && t.qrLocId && t.type !== "daily" && t.name === tpl.name && t.startTime === tpl.startTime && (t.endTime || "") === (tpl.endTime || ""));
+      return twin ? String(twin.qrLocId) : "";
+    }
+    function qrLocationCheck(uid, dateKey, scannedLocId) {
+      const need = shiftQrLocIdFor(uid, dateKey);
+      if (!need) return { ok: true };
+      const locs = getQrLocationsForUser(uid);
+      const loc = locs.find(l => l.id === need);
+      if (!loc) return { ok: true }; // konum silinmişse engelleme
+      if (scannedLocId === need) return { ok: true };
+      return { ok: false, msg: "Bugünkü vardiyan için «" + (loc.name || "konum") + "» QR kodunu okutmalısın." };
+    }
+    function qrLocTplFieldHtml(t) {
+      const locs = getQrLocations();
+      if (!locs.length) return "";
+      const cur = String(t?.qrLocId || "");
+      return '<div class="field"><label>Giriş/çıkış QR konumu</label><select id="tpl-qrloc" style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:9px;color:var(--text);padding:10px 12px;">'
+        + '<option value="">Tüm QR kodları geçerli</option>'
+        + locs.map(l => '<option value="' + escHtml(l.id) + '"' + (l.id === cur ? " selected" : "") + '>' + escHtml(l.name || l.id) + '</option>').join("")
+        + '</select><div style="font-size:10px;color:var(--text3);margin-top:4px;">Seçilirse bu vardiyadaki personel yalnızca bu konumun QR kodunu okutabilir.</div></div>';
+    }
+    function renderQrLocationsCard(patronCard, comp, epoch, branchId) {
+      if (!patronCard || !comp) return;
+      let card = document.getElementById("qr-loc-card");
+      if (!card) {
+        card = document.createElement("div");
+        card.className = "card";
+        card.id = "qr-loc-card";
+        card.style.marginBottom = "14px";
+        patronCard.insertAdjacentElement("afterend", card);
+      }
+      card.style.display = patronCard.style.display;
+      const locs = getQrLocations();
+      const tpls = (getSettings().shiftTemplates || []).filter(t => t && t.qrLocId && t.type !== "daily");
+      card.innerHTML = '<div class="section-hd">Konum QR kodları</div>'
+        + '<p style="font-size:12px;color:var(--text3);line-height:1.5;margin:0 0 10px;">Farklı giriş noktaları için ayrı QR kodları oluşturun ve vardiya şablonlarına atayın. Vardiyası değişen personel yalnızca yeni vardiyasının QR kodunu okutabilir.</p>'
+        + (locs.length ? locs.map(l => {
+            const used = tpls.filter(t => t.qrLocId === l.id).map(t => t.name || "Vardiya");
+            return '<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:10px;">'
+              + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><b>' + escHtml(l.name || "Konum") + '</b>'
+              + '<span><button type="button" class="btn btn-secondary btn-sm" onclick="renameQrLocation(\'' + l.id + '\')">Ad</button> <button type="button" class="btn btn-secondary btn-sm" onclick="deleteQrLocation(\'' + l.id + '\')">Sil</button></span></div>'
+              + '<div style="font-size:11px;color:var(--text3);margin:4px 0 8px;">' + (used.length ? "Vardiyalar: " + escHtml(used.join(", ")) : "Henüz vardiyaya atanmadı (Vardiya şablonu › QR konumu)") + '</div>'
+              + '<div style="display:flex;gap:10px;flex-wrap:wrap;">'
+              + '<div style="text-align:center;"><canvas class="qr-loc-canvas" data-loc="' + l.id + '" data-dir="in" width="200" height="200" style="width:150px;height:150px;background:#fff;border-radius:8px;"></canvas><div style="font-size:11px;">Giriş</div></div>'
+              + '<div style="text-align:center;"><canvas class="qr-loc-canvas" data-loc="' + l.id + '" data-dir="out" width="200" height="200" style="width:150px;height:150px;background:#fff;border-radius:8px;"></canvas><div style="font-size:11px;">Çıkış</div></div>'
+              + '</div><button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px;" onclick="downloadQrLocation(\'' + l.id + '\')">QR kodlarını indir</button></div>';
+          }).join("") : '<div style="font-size:12px;color:var(--text3);margin-bottom:8px;">Henüz konum QR kodu yok.</div>')
+        + '<button type="button" class="btn btn-primary btn-sm" onclick="addQrLocation()">+ Konum QR kodu ekle</button>';
+      card.querySelectorAll(".qr-loc-canvas").forEach(cv => {
+        const line = buildLocationQrLine(comp.id, cv.dataset.dir, epoch, branchId, cv.dataset.loc);
+        void drawClockQrOnCanvas(cv, line);
+      });
+    }
+    function saveQrLocations(list) {
+      const comp = getCompany();
+      if (!comp) return;
+      ensureCompanyBranches(comp);
+      const branch = getBranchById(getEffectiveBranchId());
+      if (branch) {
+        if (!branch.settings) branch.settings = {};
+        branch.settings.qrLocations = list;
+      } else {
+        comp.settings.qrLocations = list;
+      }
+      saveSettings();
+      renderQRPage();
+    }
+    function addQrLocation() {
+      const name = String(prompt("Konum adı (örn. Depo girişi, 2. Şube kapısı):") || "").trim();
+      if (!name) return;
+      const list = getQrLocations().slice();
+      list.push({ id: "loc" + genId().replace(/[^A-Za-z0-9]/g, "").slice(-8), name: name.slice(0, 40) });
+      saveQrLocations(list);
+      showToast("Konum QR kodu eklendi ✓");
+    }
+    function renameQrLocation(id) {
+      const list = getQrLocations().slice();
+      const l = list.find(x => x.id === id);
+      if (!l) return;
+      const name = String(prompt("Yeni ad:", l.name || "") || "").trim();
+      if (!name) return;
+      l.name = name.slice(0, 40);
+      saveQrLocations(list);
+    }
+    function deleteQrLocation(id) {
+      if (!confirm("Bu konum QR kodu silinsin mi? Atandığı vardiyalarda tüm QR kodları yeniden geçerli olur.")) return;
+      saveQrLocations(getQrLocations().filter(x => x.id !== id));
+    }
+    function downloadQrLocation(id) {
+      const l = getQrLocations().find(x => x.id === id);
+      document.querySelectorAll('.qr-loc-canvas[data-loc="' + id + '"]').forEach(cv => {
+        try {
+          const a = document.createElement("a");
+          a.href = cv.toDataURL("image/png");
+          a.download = "lperson-qr-" + String(l?.name || id).replace(/[^A-Za-z0-9ğüşıöçĞÜŞİÖÇ_-]+/g, "_") + "-" + (cv.dataset.dir === "out" ? "cikis" : "giris") + ".png";
+          document.body.appendChild(a); a.click(); a.remove();
+        } catch (e) {}
+      });
+    }
+    /** Girişte planlanan vardiya bitişi (sunucu fazla mesai kontrolü için). */
+    function shiftPlanMeta(uid, dateKey, startHHMM) {
+      try {
+        const tpl = getEffectiveShiftTemplate(dateKey, uid);
+        if (!tpl || !tpl.endTime || !tpl.startTime) return {};
+        const p = parseKey(dateKey);
+        const [eh, em] = String(tpl.endTime).split(":").map(Number);
+        const end = new Date(p.year, p.month, p.day, eh || 0, em || 0, 0, 0);
+        if (String(tpl.endTime) <= String(tpl.startTime)) end.setDate(end.getDate() + 1);
+        const ms = end.getTime();
+        if (!Number.isFinite(ms) || ms <= Date.now()) return {};
+        return { planEnd: tpl.endTime, planEndAt: ms, planName: String(tpl.name || "").slice(0, 40) };
+      } catch (e) { return {}; }
+    }
     function regenerateWorkplaceQRs() {
       if (!confirm("Bu şubenin eski giriş/çıkış QR kodları geçersiz olacak. Çalışanlara yeni kodları iletmeniz gerekir. Devam edilsin mi?")) return;
       const comp = getCompany();
@@ -34062,6 +34380,15 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
 
     function parseQrClockPayload(raw) {
       let s0 = String(raw || "").trim().replace(/^\uFEFF/, "").replace(/\0/g, "");
+      const lpl = s0.match(/^LPL;(IN|OUT);([^;]+);([^;]+);([0-9]+);([A-Za-z0-9_-]+)$/i);
+      if (lpl) {
+        const companyId = /^[A-Za-z0-9_-]+$/.test(lpl[2]) ? lpl[2] : b64urlDecodeUtf8(lpl[2]);
+        const branchId = /^[A-Za-z0-9_-]+$/.test(lpl[3]) ? lpl[3] : b64urlDecodeUtf8(lpl[3]);
+        const ep = Number(lpl[4]);
+        const dirU = String(lpl[1] || "").toUpperCase();
+        if (companyId && branchId && Number.isFinite(ep))
+          return { t: "clockin", i: companyId, b: branchId, d: dirU === "OUT" ? "out" : "in", e: ep, k: dirU === "OUT" ? "c" : "g", loc: lpl[5] };
+      }
       const lp2 = s0.match(/^LP2;(IN|OUT);([^;]+);([^;]+);([0-9]+)$/i);
       if (lp2) {
         const cidPart = lp2[2];
@@ -34254,6 +34581,34 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       return getRequests().filter(r => r && r.type === "help_visit" && r.userId === uid && r.status !== "rejected" && !r.endTime && (r.dateKey === t || r.dateKey === yk))
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0] || null;
     }
+    /** Yardım puanını performansa yazar (onay beklemeden). */
+    async function writeHelpVisitPerf(r, bySelf) {
+      const hk = String(r.dateKey || "").slice(0, 10) || todayKey();
+      const hp = Math.max(1, Math.min(20, Math.round(Number(r.pts != null ? r.pts : getHelpVisitPoints())) || PERF_HELP_PTS));
+      r.pts = hp;
+      const entry = {
+        id: "pa" + genId(), sign: 1, crit: "yardim", pts: hp,
+        note: helpPerfNote(r),
+        by: bySelf ? "system" : (currentUser?.id || ""), byName: bySelf ? "Otomatik" : (currentUser?.name || ""), at: new Date().toISOString(), src: "help", reqId: r.id,
+      };
+      await perfAdjWrite(r.userId, hk, list => (list.some(e => e && e.reqId === r.id) ? list : [...list, entry]));
+    }
+    /** Eski akıştan kalan / kural nedeniyle bekleyen yardım kayıtlarını patron uygulaması sessizce işler. */
+    let _helpAutoBusy = false;
+    async function autoApprovePendingHelpVisits() {
+      if (_helpAutoBusy || !currentUser || !(currentUser.role === "patron" || canManageCompanyLeaves())) return;
+      const pend = getRequests().filter(r => r && r.type === "help_visit" && r.status === "pending" && (!r.companyId || r.companyId === currentUser.companyId));
+      if (!pend.length) return;
+      _helpAutoBusy = true;
+      try {
+        for (const r of pend) {
+          r.status = "approved"; r.autoApproved = true; r.resolvedAt = new Date().toISOString();
+          if (r.pts == null) r.pts = getHelpVisitPoints();
+          try { await writeHelpVisitPerf(r, true); await fsSetDoc("requests", r.id, r); } catch (e) { console.warn("help auto", e); }
+        }
+        localCacheSave();
+      } finally { _helpAutoBusy = false; }
+    }
     async function createHelpVisitRequest(user, dateKey, timeHHMM) {
       if (!DB.requests) DB.requests = [];
       if (findOpenHelpVisit(user.id)) return { ok: false, dup: true };
@@ -34263,7 +34618,10 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         userId: user.id,
         companyId: user.companyId,
         branchId: normalizeUserBranchId(user),
-        status: "pending",
+        status: "approved",
+        autoApproved: true,
+        pts: getHelpVisitPoints(),
+        resolvedAt: new Date().toISOString(),
         dateKey,
         time: timeHHMM,
         startTime: timeHHMM,
@@ -34276,11 +34634,19 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       try {
         await fsSetDoc("requests", req.id, req);
       } catch (e) {
-        DB.requests = DB.requests.filter(r => r.id !== req.id);
-        localCacheSave();
-        return { ok: false, error: e };
+        // Kurallar personelin onaylı kayıt açmasına izin vermiyorsa: bekleyen olarak yaz, patron uygulaması sessizce işler
+        try {
+          req.status = "pending"; delete req.resolvedAt;
+          localCacheSave();
+          await fsSetDoc("requests", req.id, req);
+        } catch (e2) {
+          DB.requests = DB.requests.filter(r => r.id !== req.id);
+          localCacheSave();
+          return { ok: false, error: e2 };
+        }
       }
-      try { pushWorkerFeed({ title: "Yardım kaydı", body: `Yardıma geldin (${timeHHMM}). Bitirince çıkış kodunu okut ya da "Yardımı bitir"e bas.`, kind: "request_help" }); } catch (e) {}
+      if (req.status === "approved") { try { await writeHelpVisitPerf(req, true); } catch (e) {} }
+      try { pushWorkerFeed({ title: "Yardım kaydı", body: `Yardıma geldin (${timeHHMM}), puanın işlendi. Bitirince çıkış kodunu okut ya da "Yardımı bitir"e bas.`, kind: "request_help" }); } catch (e) {}
       try { enqueueNewStaffRequest(req); } catch (e) {}
       try { updateReqNotifDot(); } catch (e) {}
       try { syncHelpBanner(); } catch (e) {}
@@ -34405,6 +34771,16 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
             return;
           }
         }
+        {
+          const qrLocId = String(parsed.loc || parsed.l || "").trim();
+          const openForLoc = findOpenShiftForUser(currentUser.id);
+          const locChk = qrLocationCheck(currentUser.id, openForLoc ? openForLoc.dateKey : todayKey(), qrLocId);
+          if (!locChk.ok) {
+            showQRScanResult("error", "📍 " + locChk.msg);
+            try { await fsAddLog({ type: "qr_fail", userId: currentUser?.id, companyId: currentUser?.companyId, reason: "location", rawSnippet: rawTrim.slice(0, 200) }); } catch (_) {}
+            return;
+          }
+        }
         const geoChk = await checkQrGeofenceForCalisan();
         if (!geoChk.ok) {
           showQRScanResult("error", "📍 " + geoChk.msg);
@@ -34481,7 +34857,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
             if (choice === "help") {
               const hr = await createHelpVisitRequest(currentUser, today, now);
               if (hr.ok) {
-                showQRScanResult("in", `🤝 Yardım başladı: ${now}. Bitirince çıkış kodunu okut. Patron onaylayınca puanına eklenir.`);
+                showQRScanResult("in", `🤝 Yardım başladı: ${now}. Bitirince çıkış kodunu okut. Puanın otomatik eklendi.`);
                 try { await fsAddLog({ type: "qr_help", userId: uid, companyId: currentUser.companyId, atLocal: now }); } catch (_) {}
               } else if (hr.dup) {
                 showQRScanResult("error", "Bugün için yardım kaydın zaten var.");
@@ -34501,7 +34877,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           }
           const rec = normalizeRec(DB.records[uid][today]);
           const beforeToday = DB.records[uid][today] != null ? JSON.parse(JSON.stringify(DB.records[uid][today])) : undefined;
-          DB.records[uid][today] = { ...rec, shifts: [...rec.shifts, { start: now, end: "" }] };
+          DB.records[uid][today] = { ...rec, shifts: [...rec.shifts, { start: now, end: "", ...shiftPlanMeta(uid, today, now) }] };
           localCacheSave();
           const ok = await saveUserRecords(uid);
           if (!ok) {
@@ -35021,7 +35397,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
             id,
             title,
             body,
-            channelId: "ct_shift",
+            channelId: "lp_alert_v2",
             schedule: { at: new Date(atMs), allowWhileIdle: true },
             largeBody: body,
             summaryText: "lPerson",
@@ -35169,7 +35545,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           const id = ctHashNotifId(tag);
           notifications.push({
             id, title, body,
-            channelId: "ct_shift",
+            channelId: "lp_alert_v2",
             schedule: { at: new Date(at), allowWhileIdle: true },
             largeBody: body,
             summaryText: "lPerson",
@@ -35380,6 +35756,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
 
     // ── PATRON: render all requests ──
     function renderRequestsPage() {
+      try { void autoApprovePendingHelpVisits(); } catch (e) {}
       if (isCombineBranchesOn() && !_viewBranchScope) return renderBranchSections("requests-list", () => renderRequestsPage());
       const all = getPatronCompanyRequests();
       let list = all;
@@ -35469,6 +35846,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
           date: dateKey,
           userId,
           name: shiftLike.name || "Değişim",
+          qrLocId: shiftLike.qrLocId || "",
           startTime: shiftLike.startTime,
           endTime: shiftLike.endTime || "",
           expectedHours: shiftLike.expectedHours || 8,
@@ -38516,7 +38894,77 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         if (line) line.classList.add("menu-open");
       }
     }
+    function hourlyLeavesFor(uid, dateKey) {
+      const out = [];
+      const seen = new Set();
+      try {
+        const rec = normalizeRec((DB.records[uid] || {})[dateKey]);
+        (Array.isArray(rec.hourlyLeaves) ? rec.hourlyLeaves : []).forEach(h => {
+          if (!h || !h.start) return;
+          const k = h.reqId || (h.start + h.end);
+          if (seen.has(k)) return;
+          seen.add(k); out.push(h);
+        });
+      } catch (e) {}
+      try {
+        getRequests().forEach(r => {
+          if (!r || r.type !== "leave" || !r.isHourlyLeave || r.status !== "approved" || r.userId !== uid || r.startDate !== dateKey) return;
+          if (seen.has(r.id)) return;
+          seen.add(r.id);
+          out.push({ reqId: r.id, start: r.startTime, end: r.endTime, leaveTypeId: r.leaveTypeId || "hourly" });
+        });
+      } catch (e) {}
+      return out.sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    }
+    function hourlyLeaveBadgeHtml(uid, dateKey, tagName) {
+      const list = hourlyLeavesFor(uid, dateKey);
+      if (!list.length) return "";
+      const t = tagName === "span" ? "span" : "div";
+      return list.map(h => `<${t} style="display:inline-block;font-size:8px;font-weight:800;color:#f9a8d4;background:rgba(244,114,182,0.14);border-radius:5px;padding:1px 4px;margin-top:2px;" title="Saatlik izin">⏱ ${escHtml(h.start || "")}–${escHtml(h.end || "")}</${t}>`).join("");
+    }
+    function applyApprovedHourlyLeave(r) {
+      if (!r || !r.userId || !r.startDate) return;
+      if (!DB.records[r.userId]) DB.records[r.userId] = {};
+      const dk = r.startDate;
+      const rec = normalizeRec(DB.records[r.userId][dk]);
+      const list = (Array.isArray(rec.hourlyLeaves) ? rec.hourlyLeaves : []).filter(h => h && h.reqId !== r.id);
+      list.push({ reqId: r.id, start: r.startTime || "", end: r.endTime || "", leaveTypeId: r.leaveTypeId || "hourly", minutes: (() => { try { const [a, b] = String(r.startTime).split(":").map(Number); const [c, d] = String(r.endTime).split(":").map(Number); return Math.max(0, c * 60 + d - a * 60 - b); } catch (e) { return 0; } })() });
+      // Saatlik izin günü tam izin yapmaz, vardiya planı silinmez
+      DB.records[r.userId][dk] = { ...rec, hourlyLeaves: list };
+      localCacheSave();
+      saveUserRecords(r.userId);
+    }
+    function hourlyLeavesInRange(uid, startKey, endKey) {
+      const out = [];
+      const keys = new Set(Object.keys(getUserRecords(uid) || {}));
+      getRequests().forEach(r => { if (r && r.userId === uid && r.type === "leave" && r.isHourlyLeave && r.status === "approved" && r.startDate) keys.add(r.startDate); });
+      [...keys].filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && (!startKey || k >= startKey) && (!endKey || k <= endKey)).sort().forEach(k => {
+        hourlyLeavesFor(uid, k).forEach(h => out.push({ dateKey: k, ...h }));
+      });
+      return out;
+    }
     function renderLeaveBrowse() {
+      _renderLeaveBrowseBase();
+      try {
+        const el = document.getElementById("leaves-patron-active-list");
+        if (!el || (isCombineBranchesOn() && !_viewBranchScope && !selectedLeavesWorkerId())) return;
+        const isPat = canManageCompanyLeaves();
+        const uid = selectedLeavesWorkerId();
+        const workers = isPat ? (uid ? (DB.users || []).filter(w => w.id === uid) : getWorkers()) : [currentUser];
+        let a = "", b = "";
+        if (leavesBrowse.mode === "month" && leavesBrowse.year != null && leavesBrowse.month != null) {
+          const bb = getMonthYmdBounds(leavesBrowse.year, leavesBrowse.month); a = bb.start; b = bb.end;
+        } else if (leavesBrowse.mode === "year" && leavesBrowse.year != null) {
+          a = leavesBrowse.year + "-01-01"; b = leavesBrowse.year + "-12-31";
+        }
+        const rows = [];
+        workers.forEach(w => hourlyLeavesInRange(w.id, a, b).forEach(h => rows.push({ w, h })));
+        if (!rows.length) return;
+        rows.sort((x, y) => String(y.h.dateKey).localeCompare(String(x.h.dateKey)));
+        el.insertAdjacentHTML("beforeend", `<div style="margin-top:12px;font-size:12px;font-weight:800;color:var(--text2);">⏱ Saatlik izinler</div>` + rows.slice(0, 60).map(({ w, h }) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;margin-top:6px;font-size:12px;"><span>${isPat ? "<b>" + escHtml(w.name || "") + "</b> · " : ""}${escHtml(fmtDateTR(h.dateKey) || h.dateKey)}</span><span style="color:#f9a8d4;font-weight:700;">${escHtml(h.start || "")}–${escHtml(h.end || "")} (${escHtml(hourlyLeaveDurationText(h.start, h.end))})</span></div>`).join(""));
+      } catch (e) { console.warn("hourly leaves list", e); }
+    }
+    function _renderLeaveBrowseBase() {
       if (isCombineBranchesOn() && !_viewBranchScope && !selectedLeavesWorkerId()) return renderBranchSections("leaves-patron-active-list", () => renderLeaveBrowse());
       const bar = document.getElementById("leaves-browse-bar");
       const wrap = document.getElementById("leaves-patron-active-wrap");
@@ -39111,10 +39559,11 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     function openLeaveRequestModal() {
       if (currentUser?.role !== "calisan") return;
       const lts = (getSettings().leaveTypes && getSettings().leaveTypes.length) ? getSettings().leaveTypes : DEFAULT_LEAVE_TYPES;
-      const opts = lts.map(lt => `<option value="${escHtml(lt.id)}">${escHtml(lt.label)}</option>`).join("");
+      const opts = lts.filter(lt => !(lt.isHourly || lt.id === "hourly")).map(lt => `<option value="${escHtml(lt.id)}">${escHtml(lt.label)}</option>`).join("");
       const today = todayKey();
       openModal("İzin talebi", `
         <div class="alert alert-info" style="margin-bottom:14px;">Talep patrona gider. Onaylandığında seçilen tarihlerdeki <b>vardiya planı günlük atamaları</b> kaldırılır ve bu günler izinli işaretlenir.</div>
+        <button type="button" class="btn btn-secondary btn-sm" style="margin:-4px 0 12px;" onclick="closeModal();setTimeout(openHourlyLeaveRequestModal,50)">⏱ Birkaç saatlik izin mi? Saatlik izin iste</button>
         <div class="field"><label>İzin türü</label><select id="leave-req-type" style="width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:9px;color:var(--text);padding:10px 12px;">${opts}</select></div>
         <div class="two-col gap-10" style="margin-bottom:14px;">
           <div class="field"><label>Başlangıç</label><input type="date" id="leave-req-start" value="${today}"/></div>
@@ -39238,6 +39687,8 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         ? `<span class="req-type-badge" style="background:rgba(244,114,182,0.12);color:#fb7185;border:1px solid rgba(244,114,182,0.35);">${r.isHourlyLeave ? "⏱ Saatlik İzin" : "🏖 İzin Talebi"}</span>`
         : r.type === "shift_swap"
         ? `<span class="req-type-badge" style="background:rgba(56,189,248,0.12);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);">⇄ ${r.byPatron ? "Patron Takası" : (r.swapKind === "leave" ? "İzin Takası" : "Vardiya Değişimi")}</span>`
+        : r.type === "overtime"
+        ? `<span class="req-type-badge" style="background:rgba(249,115,22,0.12);color:#fb923c;border:1px solid rgba(249,115,22,0.35);">⏰ Fazla Mesai</span>`
         : r.type === "help_visit"
         ? `<span class="req-type-badge" style="background:rgba(16,185,129,0.12);color:#34d399;border:1px solid rgba(16,185,129,0.35);">🤝 Yardım</span>`
         : `<span class="req-type-badge req-type-adv">💸 Avans Talebi</span>`;
@@ -39270,6 +39721,9 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         detailHtml += `<div class="req-detail">${escHtml(peerName)}: ${escHtml(formatSwapShiftSnap(bSnap))} → ${escHtml(formatSwapShiftSnap(aSnap))}</div>`;
         if (r.note) detailHtml += `<div class="req-detail">📝 ${escHtml(r.note)}</div>`;
         detailHtml += buildShiftSwapProgressHtml(r);
+      } else if (r.type === "overtime") {
+        detailHtml = `<div class="req-detail">⏰ <b>${escHtml(fmtDateTR(r.dateKey) || r.dateKey || "")}</b> · ${escHtml(r.shiftName ? r.shiftName + " " : "")}vardiya bitişi <b>${escHtml(r.planEnd || "—")}</b> — çıkış yapılmadı</div>`;
+        detailHtml += `<div class="req-detail" style="color:var(--text3);">${r.status === "pending" ? "Personelin fazla mesai yapmasına izin verilsin mi? Onaylamazsanız çıkışı vardiya bitiş saatiyle otomatik yapılır." : (r.status === "approved" ? "Fazla mesaiye izin verildi." : "İzin verilmedi, çıkış otomatik yapıldı." + (r.autoResolved ? " (yanıt süresi doldu)" : ""))}</div>`;
       } else if (r.type === "help_visit") {
         const hrs = helpVisitHoursText(r);
         detailHtml = `<div class="req-detail">🤝 <b>${escHtml(fmtDateTR(r.dateKey) || r.dateKey || "")}</b>${helpVisitRangeText(r) ? " · " + escHtml(helpVisitRangeText(r)) : ""}${hrs ? " · <b>" + escHtml(hrs) + "</b>" : ""} — vardiya dışında yardıma geldi</div>`;
@@ -39406,6 +39860,8 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         if (!DB.advances[r.userId][mk]) DB.advances[r.userId][mk] = [];
         DB.advances[r.userId][mk].push({ id: genId(), kind: "avans", amount: r.amount, desc: r.desc, date: r.date });
         saveUserAdvances(r.userId); // data_ wrapper ile doğru kaydet
+      } else if (r.type === "leave" && r.isHourlyLeave) {
+        applyApprovedHourlyLeave(r);
       } else if (r.type === "leave") {
         applyApprovedLeaveRange(r.userId, r.leaveTypeId || "annual", r.startDate, r.endDate, leavePay);
       } else if (r.type === "help_visit") {

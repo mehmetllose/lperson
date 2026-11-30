@@ -8,7 +8,8 @@
 # Turkce maddeler yazin; istek metnini birebir yapistirmayin.
 # Kitle: not dosyasinda "## Herkes" / "## Patron" basliklari, veya madde basi [all] / [patron].
 # Basliksiz eski duz maddeler herkes icin sayilir. Ornek: scripts\RELEASE_NOTES_ORNEK.md
-# Personel yalnizca Herkes maddelerini gorur; patron ve yoneticiler tumunu gorur.
+# Personel yalnizca Herkes (ve "## Personel") maddelerini gorur; patron ve yoneticiler Herkes + Patron gorur. lpadmin her maddeyi ayrica ayarlayabilir.
+# Yalnizca web (public/) degisikligi varsa APK yerine scripts\release-web.ps1 kullanin (OTA).
 param([string[]]$Notes = @(), [string]$NotesFile = "", [switch]$NoPublish)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -37,6 +38,8 @@ $h = [IO.File]::ReadAllText($idx)
 $h = [regex]::Replace($h, 'const APP_VERSION_FALLBACK = "[^"]+"', "const APP_VERSION_FALLBACK = `"$newName`"")
 [IO.File]::WriteAllText($idx, $h, (New-Object Text.UTF8Encoding($false)))
 
+# Web OTA manifest (APK'siz web guncellemesi icin)
+node scripts\build-ota-manifest.mjs $newName
 npm run android:sync
 if ($LASTEXITCODE -ne 0) { throw "android:sync basarisiz" }
 Push-Location android
@@ -65,7 +68,7 @@ $notesTmp = Join-Path $env:TEMP "lperson-notes-$newName.md"
 gh release create "v$newName" "$apk#lperson-$newName.apk" --repo $Repo --title "lPerson v$newName" --notes-file $notesTmp
 if ($LASTEXITCODE -ne 0) { throw "gh release create basarisiz" }
 # version.json: uygulama once bunu kontrol eder (GitHub API hiz siniri yedegi). Hosting deploy ile yayinlanir.
-$verJson = [ordered]@{ version = $newName; apkUrl = "https://github.com/$Repo/releases/download/v$newName/lperson-$newName.apk"; notes = $body; publishedAt = (Get-Date).ToUniversalTime().ToString("o") } | ConvertTo-Json
+$verJson = [ordered]@{ version = $newName; apkUrl = "https://lperson.web.app/lperson-latest.apk"; notes = $body; publishedAt = (Get-Date).ToUniversalTime().ToString("o"); webVersion = $newName; webNotes = $body; webManifest = "https://lperson.web.app/ota/manifest.json"; minNativeCode = [int](Get-Content (Join-Path $PSScriptRoot "ota-min-native.txt")) } | ConvertTo-Json
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot "..\public\version.json"), $verJson, (New-Object Text.UTF8Encoding $false))
 Write-Host "public/version.json guncellendi (v$newName) - git add + firebase deploy --only hosting unutmayin"
 Write-Host "Yayinlandi: v$newName"

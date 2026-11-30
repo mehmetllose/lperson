@@ -93,6 +93,7 @@ public class MainActivity extends BridgeActivity {
                 wv.addJavascriptInterface(new NotifyWatchBridge(this), "AndroidNotifyWatch");
                 wv.addJavascriptInterface(new AppUpdater(this, wv), "AndroidUpdater");
             wv.addJavascriptInterface(new LocShareBridge(this), "AndroidLocShare");
+                wv.addJavascriptInterface(new WebOta(this, getBridge(), wv), "AndroidWebOta");
                 if (openedFromWidgetQr) {
                     wv.post(() -> deliverWidgetQr(wv));
                 }
@@ -143,6 +144,7 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm == null) return;
+        NotifyWatchService.createSoundChannel(this, nm);
         NotificationChannel existing = nm.getNotificationChannel("ct_shift");
         if (existing != null && existing.getImportance() >= NotificationManager.IMPORTANCE_HIGH) return;
         if (existing != null) nm.deleteNotificationChannel("ct_shift");
@@ -362,6 +364,41 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean consumeRecent(String tag) {
             return NotifyWatchService.recentlyAlerted(tag);
+        }
+
+        @JavascriptInterface
+        public void setFcmActive(boolean on) {
+            NotifyWatchService.setFcmActive(activity, on);
+        }
+
+        @JavascriptInterface
+        public void openSoundSettings() {
+            try {
+                android.content.Context c = activity;
+                if (c == null) return;
+                Intent i;
+                if (Build.VERSION.SDK_INT >= 26) {
+                    i = new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS);
+                    i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, c.getPackageName());
+                    i.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, "lp_alert_v2");
+                } else {
+                    i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.getPackageName()));
+                }
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public void playSound() {
+            try {
+                android.content.Context c = activity;
+                if (c == null) return;
+                android.media.MediaPlayer mp = android.media.MediaPlayer.create(c, R.raw.lperson_notify);
+                if (mp == null) return;
+                mp.setOnCompletionListener(m -> { try { m.release(); } catch (Exception ignored) {} });
+                mp.start();
+            } catch (Exception ignored) {}
         }
 
         @JavascriptInterface

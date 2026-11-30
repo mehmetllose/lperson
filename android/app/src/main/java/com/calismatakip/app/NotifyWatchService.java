@@ -50,7 +50,8 @@ public class NotifyWatchService extends Service {
     private static volatile boolean polling = false;
 
     private static final String ACTION_STOP = "com.calismatakip.app.NOTIFY_WATCH_STOP";
-    private static final String CH_ALERT = "ct_shift";
+    private static final String CH_ALERT = "lp_alert_v2";
+    private static final String FCM_PREFS = "lperson_fcm";
     private static final String THEME_PREFS = "lperson_ui_theme";
     private static final int ONGOING_ID = 71001;
     private static final int KICK_REQ = 7701;
@@ -372,6 +373,24 @@ public class NotifyWatchService extends Service {
         }
     }
 
+    /** JS: FCM jetonu kaydedildi → arka plan bildirimlerini yalnızca FCM basar (çift bildirim olmasın). */
+    static void setFcmActive(Context ctx, boolean on) {
+        if (ctx == null) return;
+        try {
+            ctx.getApplicationContext().getSharedPreferences(FCM_PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean("active", on).putLong("at", System.currentTimeMillis()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    static boolean fcmActive(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            return ctx.getApplicationContext().getSharedPreferences(FCM_PREFS, Context.MODE_PRIVATE).getBoolean("active", false);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     static void notifyFromJs(Context ctx, String title, String body, String tag) {
         if (ctx != null) appCtx = ctx.getApplicationContext();
         alert(ctx, tag, title, body, true, true);
@@ -473,11 +492,14 @@ public class NotifyWatchService extends Service {
     private static void alert(Context ctx, String tag, String title, String body, boolean bypassFcmMute, boolean fromJs) {
         Notification n = null;
         int id = 0;
+        String lastTag = tag;
         NotificationManager nm = null;
         synchronized (ALERT_LOCK) {
             if (ctx != null) appCtx = ctx.getApplicationContext();
             ensureAlertedLoaded(ctx != null ? ctx : appCtx);
             if (muteTrayBecauseFcm && !bypassFcmMute && !fromJs) return;
+            // FCM etkinse yoklayıcı (poll) kart basmaz: sunucu bildirimi tek kaynaktır
+            if (!fromJs && fcmActive(ctx != null ? ctx : appCtx)) return;
             if (appInForeground && !fromJs) return;
             if (title == null) title = "";
             if (body == null) body = "";
@@ -512,7 +534,11 @@ public class NotifyWatchService extends Service {
                     .build();
         }
         if (n != null && nm != null) {
-            try { nm.notify(id, n); } catch (Exception ignored) {}
+            // FCM de aynı etiketle (tag, id 0) basar: aynı olay tek kart olarak kalır
+            try {
+                if (lastTag != null && !lastTag.isEmpty()) nm.notify(lastTag, 0, n);
+                else nm.notify(id, n);
+            } catch (Exception ignored) {}
         }
     }
 
@@ -535,12 +561,25 @@ public class NotifyWatchService extends Service {
         if (nm == null) return;
         try { nm.deleteNotificationChannel("ct_watch"); } catch (Exception ignored) {}
         try { nm.deleteNotificationChannel("ct_watch_min"); } catch (Exception ignored) {}
-        NotificationChannel alert = nm.getNotificationChannel(CH_ALERT);
-        if (alert != null && alert.getImportance() >= NotificationManager.IMPORTANCE_HIGH) return;
-        if (alert != null) nm.deleteNotificationChannel(CH_ALERT);
-        NotificationChannel ch = new NotificationChannel(CH_ALERT, "Vardiya ve işyeri", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Giriş, çıkış, avans, izin ve talepler");
+        createSoundChannel(ctx, nm);
+    }
+
+    /** Uygulamaya özel sesli kanal (res/raw/lperson_notify). Kullanıcı sesi sistem ayarından değiştirebilir. */
+    static void createSoundChannel(Context ctx, NotificationManager nm) {
+        if (Build.VERSION.SDK_INT < 26 || nm == null) return;
+        if (nm.getNotificationChannel(CH_ALERT) != null) return;
+        NotificationChannel ch = new NotificationChannel(CH_ALERT, "lPerson bildirimleri", NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription("Vardiya, görev, talep ve giriş/çıkış bildirimleri");
         ch.enableVibration(true);
+        ch.enableLights(true);
+        try {
+            android.net.Uri sound = android.net.Uri.parse("android.resource://" + ctx.getPackageName() + "/" + R.raw.lperson_notify);
+            android.media.AudioAttributes attrs = new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            ch.setSound(sound, attrs);
+        } catch (Exception ignored) {}
         nm.createNotificationChannel(ch);
     }
 
