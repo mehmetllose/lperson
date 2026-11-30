@@ -10316,7 +10316,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.38"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.39"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -20645,7 +20645,8 @@ service cloud.firestore {
         try {
           const snap = lpPrefsSnapshot();
           if (currentUser) currentUser.uiPrefs = snap;
-          await fsSetDoc("users", currentUser.id, { uiPrefs: snap }, { merge: true });
+          try { await _firestore.collection("users").doc(currentUser.id).update({ uiPrefs: snap }); }
+          catch (e1) { await fsSetDoc("users", currentUser.id, { uiPrefs: snap }, { merge: true }); }
         } catch (e) { /* kural izin vermezse yerel + cihaz yedeği yeterli */ }
       }, 4000);
     };
@@ -21086,7 +21087,59 @@ service cloud.firestore {
     window.addEventListener("resize", () => { clearTimeout(window._lpShT); window._lpShT = setTimeout(syncSidebarHeadHeight, 120); });
     /* Sayı sayma animasyonu (yalnız AÇIK) */
     const _lpCountSeen = new Map();
+    const _lpRichSeen = new Map();
+    function lpCountUpRich(root) {
+      try {
+        if (document.documentElement.getAttribute("data-anim") !== "on") return;
+        if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const els = (root || document).querySelectorAll(".page.active :is(#month-stats .stat-value, .stat-card .stat-value, .stat-value)");
+        const rx = /\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?/g;
+        els.forEach((el, i) => {
+          if (el.children.length) return;
+          const txt = el.textContent || "";
+          if (!/\d/.test(txt) || /^\s*[+−-]?\d{1,5}\s*$/.test(txt)) return;
+          const key = (currentPage || "") + "|" + (el.closest("[id]")?.id || "") + "|" + i;
+          if (_lpRichSeen.get(key) === txt) return;
+          _lpRichSeen.set(key, txt);
+          const parts = []; let last = 0, m; rx.lastIndex = 0;
+          while ((m = rx.exec(txt))) { parts.push(txt.slice(last, m.index)); const t = m[0]; const dec = (t.split(",")[1] || "").length; parts.push({ v: parseFloat(t.replace(/\./g, "").replace(",", ".")), dec, th: t.includes(".") || parseFloat(t.replace(/\./g, "").replace(",", ".")) >= 1000 && /\./.test(t) }); last = m.index + t.length; }
+          parts.push(txt.slice(last));
+          const fmt = (o, e) => { const n = o.v * e; let s = n.toFixed(o.dec); let [a, b] = s.split("."); if (o.th) a = a.replace(/\B(?=(\d{3})+(?!\d))/g, "."); return b ? a + "," + b : a; };
+          const t0 = performance.now(), dur = 750; let written = null;
+          const step = now => {
+            if (written !== null && el.textContent !== written) return; // başka kod değiştirdi (ör. gizle)
+            const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+            written = p >= 1 ? txt : parts.map(x => typeof x === "string" ? x : fmt(x, e)).join("");
+            el.textContent = written;
+            if (p < 1) requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        });
+      } catch (e) {}
+    }
+    /** Giriş/çıkış kutlaması: AÇIK = konfeti + halka, HAFİF = yalnız halka, KAPALI = yok */
+    function lpCelebrate(kind) {
+      try {
+        const lvl = document.documentElement.getAttribute("data-anim");
+        if (lvl === "off") return;
+        if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const host = document.createElement("div"); host.className = "lp-cele"; host.setAttribute("aria-hidden", "true");
+        const col = kind === "out" ? "#f87171" : "#4ade80";
+        let html = `<i class="lp-cele-ring" style="--c:${col}"></i>`;
+        if (lvl === "on") {
+          const cols = [col, "#fbbf24", "#60a5fa", "#f472b6", "#a78bfa", "#ffffff"];
+          for (let i = 0; i < 26; i++) {
+            const a = (Math.PI * 2 * i) / 26 + Math.random() * .3, d = 90 + Math.random() * 110;
+            html += `<i class="lp-cf" style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d - 40)}px;--r:${Math.round(Math.random() * 540 - 270)}deg;--c:${cols[i % cols.length]};animation-delay:${(Math.random() * .08).toFixed(2)}s"></i>`;
+          }
+        }
+        host.innerHTML = html;
+        document.body.appendChild(host);
+        setTimeout(() => host.remove(), 1400);
+      } catch (e) {}
+    }
     function lpCountUp(root) {
+      try { lpCountUpRich(root); } catch (e) {}
       try {
         if (document.documentElement.getAttribute("data-anim") !== "on") return;
         const els = (root || document).querySelectorAll(".page.active :is(.tdy-stat b, .pfs-num, .pf-avg b, .pf-score, .pf-mini b, .stat-value, .stat-num, [data-countup])");
@@ -21145,7 +21198,7 @@ service cloud.firestore {
             const ctx = cv.getContext("2d"); ctx.imageSmoothingQuality = "high";
             ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
             let q = 0.85, out = cv.toDataURL("image/jpeg", q);
-            while (out.length > 60000 && q > 0.45) { q -= 0.1; out = cv.toDataURL("image/jpeg", q); }
+            while (out.length > 40000 && q > 0.4) { q -= 0.08; out = cv.toDataURL("image/jpeg", q); }
             resolve(out);
           };
           img.src = fr.result;
@@ -21171,7 +21224,7 @@ service cloud.firestore {
     async function onMyProfilePhoto(inp) {
       const f = inp && inp.files && inp.files[0]; if (!f) return;
       if (!/^image\//.test(f.type || "")) { showToast("Lütfen bir görsel seçin", "warn"); return; }
-      try { _myProfileDraftPhoto = await lpResizeImage(f, 256); renderMyProfileCard(); showToast("Fotoğraf hazır, «Kaydet»e basın"); }
+      try { _myProfileDraftPhoto = await lpResizeImage(f, 192); renderMyProfileCard(); showToast("Fotoğraf hazır, «Kaydet»e basın"); }
       catch (e) { showToast(e.message || "Fotoğraf işlenemedi", "err"); }
     }
     async function saveMyProfile() {
@@ -21179,36 +21232,47 @@ service cloud.firestore {
       const btn = document.getElementById("mp-save"); if (btn) { btn.disabled = true; btn.textContent = "Kaydediliyor…"; }
       const me = (DB.users || []).find(x => x.id === currentUser.id) || currentUser;
       if (_myProfileDraftPhoto == null) { renderMyProfileCard(); return; }
-      const upd = { profileUpdatedAt: new Date().toISOString() };
-      let where = "";
-      if (_myProfileDraftPhoto != null) {
-        if (!_myProfileDraftPhoto) { upd.photoUrl = ""; upd.photoStorage = false; }
-        else {
-          let url = "";
-          try {
-            if (typeof firebase !== "undefined" && firebase.storage && currentUser.companyId) {
-              const ref = firebase.storage().ref("companies/" + currentUser.companyId + "/avatars/" + currentUser.id + ".jpg");
-              await ref.putString(_myProfileDraftPhoto, "data_url", { contentType: "image/jpeg", cacheControl: "public,max-age=86400" });
-              url = await ref.getDownloadURL();
-              where = "storage";
-            }
-          } catch (e) { console.warn("[profil] Storage yüklenemedi, belgeye gömülüyor", e && e.code); }
-          if (!url) { url = _myProfileDraftPhoto; where = "doc"; }
-          upd.photoUrl = url; upd.photoStorage = where === "storage";
-        }
-      }
-      try {
-        await fsSetDoc("users", currentUser.id, upd, { merge: true });
+      const photo = _myProfileDraftPhoto || "";
+      const upd = { photoUrl: photo, photoStorage: false, profileUpdatedAt: new Date().toISOString() };
+      const r = await lpSavePhotoDoc(currentUser.id, upd);
+      if (r !== "fail") {
         Object.assign(me, upd); if (me !== currentUser) Object.assign(currentUser, upd);
         try { localCacheSave(); } catch (e) {}
         _myProfileDraftPhoto = null;
-        showToast("Profil fotoğrafı kaydedildi ✓", "success");
-        lpApplyNavAvatar();
-      } catch (e) {
-        console.warn("[profil] kaydedilemedi", e);
-        showToast("Fotoğraf kaydedilemedi (izin yok veya bağlantı sorunu)", "err");
+        showToast(r === "ok" ? (photo ? "Profil fotoğrafı kaydedildi ✓" : "Fotoğraf kaldırıldı") : "Kaydedildi, bağlantı gelince eşitlenecek", r === "ok" ? "ok" : "warn");
+        lpAfterPhotoChange();
+      } else {
+        showToast("Fotoğraf kaydedilemedi: " + (window._lpPhotoErr || "izin yok veya bağlantı sorunu"), "err");
       }
       renderMyProfileCard();
+    }
+    /** users/{uid} belgesine yaz; 12 sn içinde onay gelmezse yerelde tut (Firestore çevrimdışı kuyruğu sonra gönderir). */
+    async function lpSavePhotoDoc(uid, upd) {
+      window._lpPhotoErr = "";
+      try {
+        const p = fsSetDoc("users", uid, upd, { merge: true });
+        const res = await Promise.race([p.then(() => "ok"), new Promise(r => setTimeout(() => r("slow"), 12000))]);
+        if (res === "slow") p.catch(e => { window._lpPhotoErr = (e && (e.code || e.message)) || ""; showToast("Fotoğraf sunucuya yazılamadı: " + window._lpPhotoErr, "err"); });
+        return res;
+      } catch (e) {
+        window._lpPhotoErr = (e && (e.code === "permission-denied" ? "izin yok" : (e.code || e.message))) || "";
+        console.warn("[profil] kaydedilemedi", e);
+        return "fail";
+      }
+    }
+    function lpAfterPhotoChange() {
+      try { lpApplyNavAvatar(); } catch (e) {}
+      try { lpApplyDbAvatar(); } catch (e) {}
+      try { _refreshUIFromRemoteData(); } catch (e) { try { scheduleRemoteUIRefresh(); } catch (e2) {} }
+    }
+    function lpApplyAvEl(el, u) {
+      if (!el || !u) return;
+      el.className = el.className.split(" ").filter(c => c && c !== "lp-ph" && !/^lpav-/.test(c)).join(" ");
+      const c = lpAvCls(u).trim(); if (c) c.split(" ").forEach(x => el.classList.add(x));
+    }
+    function lpApplyDbAvatar() {
+      const el = document.getElementById("db-avatar"); if (!el || !currentUser) return;
+      lpApplyAvEl(el, (DB.users || []).find(x => x.id === currentUser.id) || currentUser);
     }
     function lpEmpPhotoActs(w) {
       try {
@@ -21222,31 +21286,34 @@ service cloud.firestore {
     async function onEmpPhotoPick(inp, uid) {
       const f = inp && inp.files && inp.files[0]; if (!f) return;
       if (!/^image\//.test(f.type || "")) { showToast("Lütfen bir görsel seçin", "warn"); return; }
-      try { const d = await lpResizeImage(f, 256); await setEmpPhoto(uid, d); }
+      try { const d = await lpResizeImage(f, 192); await setEmpPhoto(uid, d); }
       catch (e) { showToast(e.message || "Fotoğraf işlenemedi", "err"); }
     }
     async function setEmpPhoto(uid, dataUrl) {
       const w = (DB.users || []).find(u => u.id === uid); if (!w) return;
       if (!dataUrl && !confirm("Fotoğraf kaldırılsın mı?")) return;
-      let url = dataUrl || "", storage = false;
-      if (dataUrl) {
-        try {
-          if (typeof firebase !== "undefined" && firebase.storage && w.companyId) {
-            const ref = firebase.storage().ref("companies/" + w.companyId + "/avatars/" + uid + ".jpg");
-            await ref.putString(dataUrl, "data_url", { contentType: "image/jpeg", cacheControl: "public,max-age=86400" });
-            url = await ref.getDownloadURL(); storage = true;
-          }
-        } catch (e) { url = dataUrl; storage = false; }
-      }
-      const upd = { photoUrl: url, photoStorage: storage, profileUpdatedAt: new Date().toISOString() };
-      try {
-        await fsSetDoc("users", uid, upd, { merge: true });
+      showToast(dataUrl ? "Fotoğraf kaydediliyor…" : "Kaldırılıyor…");
+      const upd = { photoUrl: dataUrl || "", photoStorage: false, profileUpdatedAt: new Date().toISOString() };
+      const r = await lpSavePhotoDoc(uid, upd);
+      if (r !== "fail") {
         Object.assign(w, upd); try { localCacheSave(); } catch (e) {}
-        showToast(url ? "Fotoğraf kaydedildi ✓" : "Fotoğraf kaldırıldı", "success");
-      } catch (e) { showToast("Fotoğraf kaydedilemedi", "err"); }
+        showToast(r === "ok" ? (dataUrl ? "Fotoğraf kaydedildi ✓" : "Fotoğraf kaldırıldı") : "Kaydedildi, bağlantı gelince eşitlenecek", r === "ok" ? "ok" : "warn");
+      } else showToast("Fotoğraf kaydedilemedi: " + (window._lpPhotoErr || "izin yok"), "err");
       try { renderEmployeeEditPage(); } catch (e) {}
-      try { lpApplyNavAvatar(); } catch (e) {}
+      lpAfterPhotoChange();
     }
+    (function lpBumpInit() {
+      if (window.__lpBump) return; window.__lpBump = true;
+      document.addEventListener("click", ev => {
+        try {
+          if (document.documentElement.getAttribute("data-anim") !== "on") return;
+          const b = ev.target && ev.target.closest && ev.target.closest(".btn, .anim-opt, .font-opt, .nav-item, .tab");
+          if (!b) return;
+          b.classList.remove("lp-bump"); void b.offsetWidth; b.classList.add("lp-bump");
+          setTimeout(() => b.classList.remove("lp-bump"), 420);
+        } catch (e) {}
+      }, true);
+    })();
     function launchApp() {
       setTimeout(() => { try { syncAnnDot(); } catch (e) {} }, 4000);
       setTimeout(() => { try { annHomePop(); } catch (e) {} }, 2500);
@@ -24424,6 +24491,7 @@ service cloud.firestore {
         avatar.style.background = col+"22";
         avatar.style.color = col;
         avatar.style.border = "2px solid "+col+"44";
+        try { lpApplyAvEl(avatar, (DB.users || []).find(x => x.id === u.id) || u); } catch (e) {}
         if (true) {
           avatar.classList.add("owner-avatar-hint");
           avatar.title = "Gizli köşe: profil simgesine 5 kez hızlı dokunun ✨";
@@ -26848,16 +26916,49 @@ service cloud.firestore {
       const root = document.getElementById("month-line-colors"); if (!root) return;
       const mc = monthLineColors();
       const rows = [["normal", "Normal gün", "Plan kadar çalışılan gün"], ["overtime", "Fazla mesai", "Plandan fazla çalışılan gün"], ["short", "Eksik saat", "Plandan az çalışılan gün"], ["missing", "Eksik kayıt", "Vardiya var ama giriş yok"], ["weeklyOff", "Hafta tatili", ""]];
-      root.innerHTML = rows.map(([k, l, d]) => `<label class="mlc-row"><span class="mlc-sw" style="--c:${escHtml(mc[k])}"></span><span class="mlc-t"><b>${l}</b>${d ? `<small>${d}</small>` : ""}</span><input type="color" value="${escHtml(mc[k])}" onchange="setMonthLineColor('${k}', this.value)"/></label>`).join("")
+      const mrsCur = monthRowStyle(), mtcOn = monthTextColorOn();
+      const styleBtns = MONTH_ROW_STYLES.map(s => `<button type="button" class="anim-opt mrs-opt${s.id === mrsCur ? " on" : ""}" onclick="setMonthRowOpt('style','${s.id}')"><i class="mrs-prev mrs-prev-${s.id}"></i><b>${s.name}</b></button>`).join("");
+      const head = `<div class="mrs-sec"><div class="mrs-lbl">Satır stili</div><div class="anim-opts mrs-opts">${styleBtns}</div>
+        <div class="mrs-lbl">Gün yazısı (tarih ve gün adı)</div><div class="anim-opts mrs-opts mrs-opts2">
+          <button type="button" class="anim-opt${!mtcOn ? " on" : ""}" onclick="setMonthRowOpt('text',false)"><b>NORMAL</b><span>Yazı standart renkte</span></button>
+          <button type="button" class="anim-opt${mtcOn ? " on" : ""}" onclick="setMonthRowOpt('text',true)"><b style="color:${escHtml(monthLineColors().overtime)}">RENKLİ</b><span>Durum renginde (giriş/çıkış saatleri değişmez)</span></button>
+        </div><div class="mrs-lbl">Renkler</div></div>`;
+      root.innerHTML = head + rows.map(([k, l, d]) => `<label class="mlc-row"><span class="mlc-sw" style="--c:${escHtml(mc[k])}"></span><span class="mlc-t"><b>${l}</b>${d ? `<small>${d}</small>` : ""}</span><input type="color" value="${escHtml(mc[k])}" onchange="setMonthLineColor('${k}', this.value)"/></label>`).join("")
         + `<div class="mlc-foot"><span>İzin günleri, izin türünün rengini kullanır (yukarıdaki İzin Türleri).</span><button type="button" class="btn btn-secondary btn-sm" onclick="setMonthLineColor('', '')">Varsayılan</button></div>`;
+    }
+    const MONTH_ROW_STYLES = [
+      { id: "neon", name: "Neon çizgi" }, { id: "card", name: "Yumuşak kart" }, { id: "bar", name: "Sol şerit" },
+      { id: "pill", name: "Renkli tarih" }, { id: "grad", name: "Geçişli çizgi" }, { id: "minimal", name: "Sade" },
+    ];
+    function monthRowStyle() { const s = getSettings() || {}; return MONTH_ROW_STYLES.some(x => x.id === s.monthRowStyle) ? s.monthRowStyle : "neon"; }
+    function monthTextColorOn() { return (getSettings() || {}).monthTextColor === true; }
+    function setMonthRowOpt(kind, v) {
+      if (currentUser?.role !== "patron") { showToast("Yalnızca patron değiştirebilir", "warn"); return; }
+      const comp = getCompany(); if (!comp) return;
+      if (!comp.settings) comp.settings = {};
+      if (kind === "style") comp.settings.monthRowStyle = String(v); else comp.settings.monthTextColor = !!v;
+      saveSettings();
+      renderMonthLineColorsCard();
+      try { if (currentPage === "month") renderMonthPage(); } catch (e) {}
+    }
+    function applyMonthRowOpts() {
+      const el = document.getElementById("month-days"); if (!el) return;
+      el.dataset.mrs = monthRowStyle();
+      el.classList.toggle("mtc", monthTextColorOn());
     }
     function setMonthLineColor(k, v) {
       if (currentUser?.role !== "patron") { showToast("Yalnızca patron değiştirebilir", "warn"); return; }
       const comp = getCompany(); if (!comp) return;
       if (!comp.settings) comp.settings = {};
-      if (!k) delete comp.settings.monthLineColors;
-      else if (/^#[0-9a-fA-F]{6}$/.test(v)) comp.settings.monthLineColors = { ...(comp.settings.monthLineColors || {}), [k]: v };
-      saveSettings();
+      if (!k) {
+        delete comp.settings.monthLineColors;
+        // merge yazımı alt anahtarları silmez; sunucudaki eski renkleri açıkça sil (yoksa geri gelir)
+        try { localCacheSave(); } catch (e) {}
+        try { if (_fbReady) _firestore.collection("companies").doc(comp.id).update({ "settings.monthLineColors": firebase.firestore.FieldValue.delete() }).catch(e => console.warn("monthLineColors reset", e)); } catch (e) {}
+      } else if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+        comp.settings.monthLineColors = { ...(comp.settings.monthLineColors || {}), [k]: v };
+        saveSettings();
+      }
       renderMonthLineColorsCard();
       try { if (currentPage === "month") renderMonthPage(); } catch (e) {}
     }
@@ -27415,6 +27516,8 @@ service cloud.firestore {
       document.getElementById("month-stats").innerHTML = statCards.map(c => renderEarnStatCard(c.label, c.val, c.color)).join("");
 
       document.getElementById("month-days").innerHTML = allDays.map(({ key, wd }) => renderDayRow(key, wd, records[key], worker, true)).join("");
+      try { applyMonthRowOpts(); } catch (e) {}
+      try { setTimeout(() => lpCountUp(document.getElementById("month-stats")), 30); } catch (e) {}
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -30449,7 +30552,7 @@ service cloud.firestore {
           html += `<tr style="border-bottom:1px solid var(--border);transition:background .1s;" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
             <td style="padding:10px 10px;">
               <div style="display:flex;align-items:center;gap:8px;">
-                <div style="width:28px;height:28px;border-radius:50%;background:${color}22;color:${color};border:1px solid ${color}44;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;flex-shrink:0;">${initials}</div>
+                <div class="${lpAvCls(s.w).trim()}" style="width:28px;height:28px;border-radius:50%;background:${color}22;color:${color};border:1px solid ${color}44;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;flex-shrink:0;">${initials}</div>
                 <div>
                   <div style="font-weight:600;color:var(--text);">${escHtml(s.w.name)}</div>
                   <div style="font-size:10px;color:var(--text3);">${cur}${getUserRate(s.w)}/s</div>
@@ -30533,7 +30636,7 @@ service cloud.firestore {
           html += `<tr style="border-bottom:1px solid var(--border);" onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background=''">
             <td style="padding:9px 12px;">
               <div style="display:flex;align-items:center;gap:7px;">
-                <div style="width:24px;height:24px;border-radius:50%;background:${color}22;color:${color};border:1px solid ${color}44;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;flex-shrink:0;">${initials}</div>
+                <div class="${lpAvCls(s.w).trim()}" style="width:24px;height:24px;border-radius:50%;background:${color}22;color:${color};border:1px solid ${color}44;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;flex-shrink:0;">${initials}</div>
                 <span style="font-weight:600;color:var(--text);white-space:nowrap;">${escHtml(s.w.name.split(" ")[0])}</span>
               </div>
             </td>
@@ -36290,6 +36393,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       if (card) { card.classList.remove("in"); card.classList.remove("out"); card.classList.remove("warn"); }
     }
     function showQrSuccessOverlay(kind, timeStr) {
+      try { lpCelebrate(kind === "out" ? "out" : "in"); } catch (e) {}
       const o = document.getElementById("qr-scan-success-overlay");
       const title = document.getElementById("qr-success-title");
       const msg = document.getElementById("qr-success-msg");
@@ -41625,6 +41729,8 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     let toastTimer = null;
     function showToast(msg, type = "ok") {
       const el = document.getElementById("toast");
+      try { if (/^(Giriş|Çıkış) kaydedildi/.test(String(msg))) lpCelebrate(/^Çıkış/.test(String(msg)) ? "out" : "in"); } catch (e) {}
+      try { el.classList.toggle("lp-t-ok", /✓|✅/.test(String(msg))); } catch (e) {}
       const colors = { ok: "var(--green)", warn: "var(--accent)", err: "var(--red)" };
       el.innerHTML = `<span style="color:${colors[type] || colors.ok};">●</span> ${msg}`;
       el.classList.add("show");
@@ -52990,6 +53096,89 @@ html[data-anim="on"] .lp-skel, html[data-anim="lite"] .lp-skel { animation: lpSh
 .lp-skel-row { padding: 10px 0; border-bottom: 1px solid var(--lp-hair); }
 html[data-anim="on"] .pf-meter i { animation: lpBarGrow .8s cubic-bezier(.2,.7,.2,1) both; transform-origin: left; }
 @keyframes lpBarGrow { from { transform: scaleX(0); } to { transform: none; } }
+/* ═══ 1.1.39: net piksel rakamlar ═══ */
+@font-face { font-family: 'LpNum'; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/VT323-400-latin.woff2) format('woff2'); unicode-range: U+0030-0039; size-adjust: 122%; }
+@font-face { font-family: 'LpNum'; font-style: normal; font-weight: 700; font-display: swap; src: url(fonts/VT323-400-latin.woff2) format('woff2'); unicode-range: U+0030-0039; size-adjust: 122%; }
+html[data-font="pixel"] { --font-body: 'LpNum', 'Pixelify Sans', monospace; --font-display: 'LpNum', 'Pixelify Sans', monospace; }
+html[data-font="pixel"] body { font-size-adjust: none !important; font-variant-numeric: tabular-nums; }
+html[data-font="pixel"] :is(input, textarea, select) { font-family: 'LpNum', 'Pixelify Sans', monospace; }
+html[data-font="pixel"] *, html[data-font="retro"] * { transform-style: flat; }
+/* küçük rozet/etiketler piksel yazıda okunmuyordu: standart yazı + en az 11px */
+html:is([data-font="pixel"], [data-font="retro"]) :is(.day-row-pill, .day-status-pill, .req-type-badge, .myh-chip, .stat-label, .day-num-d, .badge, .pill, small, .mlc-t small, .tdy-sub, .pf-mini small) {
+  font-family: 'Barlow', system-ui, sans-serif !important; font-size-adjust: none !important; -webkit-font-smoothing: antialiased; letter-spacing: .01em; }
+html:is([data-font="pixel"], [data-font="retro"]) :is(.day-row-pill, .day-status-pill, .req-type-badge, .myh-chip) { font-size: 11px !important; font-weight: 700 !important; }
+/* ═══ 1.1.39: ay görünümü satır stilleri ═══ */
+.mrs-lbl { font-size: 11.5px; color: var(--text3); letter-spacing: .06em; text-transform: uppercase; margin: 12px 0 8px; }
+.mrs-opts { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+.mrs-opts2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.mrs-opt, .mrs-opts2 .anim-opt { aspect-ratio: auto !important; min-height: 92px; }
+.mrs-opt b { font-size: 13px !important; }
+.mrs-prev { display: block; width: 70%; height: 22px; position: relative; --c: var(--accent); }
+.mrs-prev-neon { border-bottom: 2px solid var(--c); box-shadow: 0 6px 8px -6px var(--c); }
+.mrs-prev-card { background: color-mix(in srgb, var(--c) 18%, transparent); border-radius: 7px; }
+.mrs-prev-bar { border-left: 4px solid var(--c); background: rgba(128,128,128,.08); border-radius: 2px; }
+.mrs-prev-pill::before { content: "12"; position: absolute; left: 0; top: 0; height: 22px; width: 26px; border-radius: 7px; background: color-mix(in srgb, var(--c) 28%, transparent); color: var(--c); font-size: 11px; line-height: 22px; text-align: center; font-weight: 800; }
+.mrs-prev-grad { border-bottom: 2px solid transparent; border-image: linear-gradient(90deg, var(--c), transparent) 1; }
+.mrs-prev-minimal { border-bottom: 1px solid rgba(128,128,128,.35); }
+#app-screen#app-screen #month-days.mtc .day-row.dr-lined:not(.today) :is(.day-num-n, .day-num-d) { color: var(--dr-c) !important; }
+#app-screen#app-screen #month-days[data-mrs="card"] .day-row.day-row { border-bottom: 0 !important; border-radius: 12px !important; margin: 5px 0 !important; box-shadow: none !important; }
+#app-screen#app-screen #month-days[data-mrs="card"] .day-row.day-row.dr-lined { background: color-mix(in srgb, var(--dr-c) 11%, transparent) !important; }
+#app-screen#app-screen #month-days[data-mrs="card"] { border-top: 0; }
+#app-screen#app-screen #month-days[data-mrs="bar"] .day-row.day-row.day-row { border-bottom: 1px solid var(--lp-hair, rgba(128,128,128,.18)) !important; box-shadow: none !important; }
+#app-screen#app-screen #month-days[data-mrs="bar"] .day-row.day-row.dr-lined { box-shadow: inset 4px 0 0 var(--dr-c), inset 14px 0 14px -12px var(--dr-c) !important; }
+#app-screen#app-screen #month-days[data-mrs="pill"] .day-row.day-row.day-row { border-bottom: 1px solid var(--lp-hair, rgba(128,128,128,.18)) !important; box-shadow: none !important; }
+#app-screen#app-screen #month-days[data-mrs="pill"] .day-row.day-row.dr-lined .day-num { background: color-mix(in srgb, var(--dr-c) 20%, transparent); border-radius: 10px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--dr-c) 45%, transparent); }
+#app-screen#app-screen #month-days[data-mrs="pill"] .day-row.day-row.dr-lined :is(.day-num-n, .day-num-d) { color: var(--dr-c) !important; }
+#app-screen#app-screen #month-days[data-mrs="grad"] .day-row.day-row.day-row { border-bottom: 0 !important; box-shadow: none !important; background-image: linear-gradient(90deg, var(--dr-c, rgba(128,128,128,.25)), transparent 85%) !important; background-size: 100% 2px !important; background-position: 0 100% !important; background-repeat: no-repeat !important; }
+#app-screen#app-screen #month-days[data-mrs="minimal"] .day-row.day-row.day-row { border-bottom: 1px solid var(--lp-hair, rgba(128,128,128,.18)) !important; box-shadow: none !important; }
+#app-screen#app-screen #month-days[data-mrs="minimal"] .day-row.day-row.dr-lined .day-num-n { color: var(--dr-c) !important; }
+/* ═══ 1.1.39: daha canlı animasyonlar (AÇIK; HAFİF'te sade; KAPALI'da yok) ═══ */
+@keyframes lpBump { 0% { transform: scale(.94); } 45% { transform: scale(1.05); } 75% { transform: scale(.985); } 100% { transform: none; } }
+html[data-anim="on"] .lp-bump { animation: lpBump .38s cubic-bezier(.3,.7,.3,1.3) both !important; }
+@keyframes lpRowSlide { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+html[data-anim="on"] .page.active #month-days .day-row { animation: lpRowSlide .34s cubic-bezier(.2,.7,.2,1) both; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(2) { animation-delay: 0.025s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(3) { animation-delay: 0.050s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(4) { animation-delay: 0.075s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(5) { animation-delay: 0.100s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(6) { animation-delay: 0.125s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(7) { animation-delay: 0.150s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(8) { animation-delay: 0.175s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(9) { animation-delay: 0.200s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(10) { animation-delay: 0.225s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(11) { animation-delay: 0.250s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(12) { animation-delay: 0.275s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(13) { animation-delay: 0.300s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(14) { animation-delay: 0.325s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(15) { animation-delay: 0.350s; }
+html[data-anim="on"] .page.active #month-days .day-row:nth-child(n+16) { animation-delay: .38s; }
+@keyframes lpStatIn { from { opacity: 0; transform: translateY(8px) scale(.96); } 70% { transform: translateY(-1px) scale(1.01); } to { opacity: 1; transform: none; } }
+html[data-anim="on"] .page.active .stat-card { animation: lpStatIn .42s cubic-bezier(.2,.7,.2,1) both; }
+html[data-anim="on"] .page.active .stat-card:nth-child(2) { animation-delay: 0.045s; }
+html[data-anim="on"] .page.active .stat-card:nth-child(3) { animation-delay: 0.090s; }
+html[data-anim="on"] .page.active .stat-card:nth-child(4) { animation-delay: 0.135s; }
+html[data-anim="on"] .page.active .stat-card:nth-child(5) { animation-delay: 0.180s; }
+html[data-anim="on"] .page.active .stat-card:nth-child(6) { animation-delay: 0.225s; }
+html[data-anim="on"] .page.active .stat-card:nth-child(7) { animation-delay: 0.270s; }
+@keyframes lpBadgeShine { 0% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
+html[data-anim="on"] .page.active :is(.day-status-pill, .day-row-pill, .req-type-badge) { background-image: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.35) 50%, transparent 65%); background-size: 200% 100%; background-repeat: no-repeat; animation: lpBadgeShine 1.4s .35s ease-out 1 both; }
+@keyframes lpGlowPulse { 0%, 100% { box-shadow: 0 5px 8px -6px var(--dr-c); } 50% { box-shadow: 0 6px 14px -5px var(--dr-c); } }
+html[data-anim="on"] #app-screen#app-screen #month-days:not([data-mrs]) .day-row.today.dr-lined,
+html[data-anim="on"] #app-screen#app-screen #month-days[data-mrs="neon"] .day-row.today.dr-lined { animation: lpGlowPulse 2.4s ease-in-out infinite; }
+@keyframes lpToastOk { 0% { box-shadow: 0 0 0 0 rgba(74,222,128,.55); } 100% { box-shadow: 0 0 0 14px rgba(74,222,128,0); } }
+html[data-anim="on"] #toast.show.lp-t-ok { animation: lpToastIn .38s cubic-bezier(.2,.8,.2,1) both, lpToastOk .7s .2s ease-out 1; }
+@keyframes lpNavIco { 0% { transform: none; } 35% { transform: translateY(-3px) rotate(-6deg); } 70% { transform: translateY(0) rotate(4deg); } 100% { transform: none; } }
+html[data-anim="on"] .nav-item.active svg { animation: lpNavIco .5s cubic-bezier(.3,.7,.3,1.2) 1; }
+.lp-cele { position: fixed; left: 50%; top: 45%; width: 0; height: 0; z-index: 99999; pointer-events: none; }
+.lp-cele-ring { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; border-radius: 50%; border: 3px solid var(--c); animation: lpCeleRing .8s ease-out both; }
+@keyframes lpCeleRing { from { transform: scale(.3); opacity: .9; } to { transform: scale(2.6); opacity: 0; } }
+.lp-cf { position: absolute; left: -4px; top: -6px; width: 8px; height: 12px; border-radius: 2px; background: var(--c); animation: lpCf 1.15s cubic-bezier(.15,.7,.3,1) both; will-change: transform, opacity; }
+.lp-cf:nth-child(3n) { width: 7px; height: 7px; border-radius: 50%; }
+@keyframes lpCf { 0% { transform: translate(0,0) rotate(0) scale(.6); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(var(--x), calc(var(--y) + 120px)) rotate(var(--r)) scale(1); opacity: 0; } }
+html[data-anim="lite"] .lp-cf { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .lp-cele, html .lp-bump, html .page.active #month-days .day-row, html .page.active :is(.day-status-pill, .day-row-pill, .req-type-badge), html .nav-item.active svg { animation: none !important; }
+}
 /* ═══ 1.1.35: profil fotoğrafı ve QR konum ═══ */
 .lp-ph { background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; color: transparent !important; text-shadow: none !important; }
 .mp-top { display: flex; gap: 16px; align-items: center; padding-bottom: 16px; margin-bottom: 12px; border-bottom: 1px solid var(--lp-hair); }

@@ -3,8 +3,9 @@
     "apkUrl":  "https://lperson.web.app/lperson-latest.apk",
     "notes":  "## Herkes\n- Güncelle düğmesi artık aynı sürümü tekrar kurdurmuyor.\n- Güncellemeler daha güvenilir.\n",
     "publishedAt":  "2026-11-30T22:27:29.5764629Z",
-    "webVersion":  "1.1.38",
-    "webNotes":  "## Herkes\n- Güncelle düğmesi artık aynı sürümü tekrar kurdurmuyor.\n- Güncellemeler daha güvenilir.\n",
+    "minNativeCode":  134,
+    "webVersion":  "1.1.39",
+    "webNotes":  "## Herkes\n- Piksel yazı tipinde rakamlar net ve okunur.\n- Profil fotoğrafı hızlı kaydedilir ve kartlarda görünür.\n- Daha canlı animasyonlar.\n\n## Patron\n- Ay görünümüne satır stilleri ve renkli gün yazısı seçeneği.\n- Ay görünümü renklerinde Varsayılan artık eski renkleri geri getirmiyor.\n",
     "webManifest":  "https://lperson.web.app/ota/manifest.json",
-    "minNativeCode":  134
+    "webPublishedAt":  "2026-11-30T22:53:10.4449569Z"
 }

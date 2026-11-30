@@ -1,8 +1,8 @@
 {
- "version": "1.1.38",
+ "version": "1.1.39",
  "minNativeCode": 134,
  "base": "https://lperson.web.app/",
- "builtAt": "2026-11-30T22:06:43.397Z",
+ "builtAt": "2026-11-30T22:53:10.396Z",
  "files": [
   {
    "p": "apple-touch-icon.png",
@@ -59,8 +59,8 @@
   },
   {
    "p": "index.html",
-   "md5": "40a5932175a76d1250c1591509d67fa1",
-   "size": 2570009
+   "md5": "3427d08290ef4a39f64a97a8afc6a39a",
+   "size": 2588124
   },
   {
    "p": "intro/dash.png",
