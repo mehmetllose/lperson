@@ -94,6 +94,7 @@ public class MainActivity extends BridgeActivity {
                 wv.addJavascriptInterface(new AppUpdater(this, wv), "AndroidUpdater");
             wv.addJavascriptInterface(new LocShareBridge(this), "AndroidLocShare");
                 wv.addJavascriptInterface(new WebOta(this, getBridge(), wv), "AndroidWebOta");
+                wv.addJavascriptInterface(new AppIconBridge(this), "AndroidAppIcon");
                 if (openedFromWidgetQr) {
                     wv.post(() -> deliverWidgetQr(wv));
                 }

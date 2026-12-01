@@ -1,11 +1,10 @@
 {
-    "version":  "1.1.38",
+    "version":  "1.1.41",
     "apkUrl":  "https://lperson.web.app/lperson-latest.apk",
-    "notes":  "## Herkes\n- Güncelle düğmesi artık aynı sürümü tekrar kurdurmuyor.\n- Güncellemeler daha güvenilir.\n",
-    "publishedAt":  "2026-11-30T22:27:29.5764629Z",
-    "minNativeCode":  134,
-    "webVersion":  "1.1.40",
-    "webNotes":  "## Herkes\n- Piksel yazı tipi artık 8-bit atari başlık stilinde.\n- Profil fotoğrafı seçerken kırpma ve yakınlaştırma eklendi.\n- Fotoğraflar çerçevede ortalanıyor.\n",
+    "notes":  "## Herkes\n- Piksel yazı tipi her yerde aynı: harfler, rakamlar ve ₺ gölgeli.\n- Vardiya Planı ve Avans sayfaları telefonda daha sade, kartlar ekrana sığıyor.\n- Ayarlar\u0027dan uygulama ikonu seçilebilir: Varsayılan, Karanlık, Piksel, Arka plansız.\n",
+    "publishedAt":  "2026-12-01T09:29:08.4483355Z",
+    "webVersion":  "1.1.41",
+    "webNotes":  "## Herkes\n- Piksel yazı tipi her yerde aynı: harfler, rakamlar ve ₺ gölgeli.\n- Vardiya Planı ve Avans sayfaları telefonda daha sade, kartlar ekrana sığıyor.\n- Ayarlar\u0027dan uygulama ikonu seçilebilir: Varsayılan, Karanlık, Piksel, Arka plansız.\n",
     "webManifest":  "https://lperson.web.app/ota/manifest.json",
-    "webPublishedAt":  "2026-11-30T23:21:21.7697163Z"
+    "minNativeCode":  134
 }

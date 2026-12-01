@@ -9918,6 +9918,16 @@
               <div class="font-opts" id="font-opts"></div>
             </div>
 
+            <!-- Uygulama ikonu (1.1.41, yalnız yeni APK) -->
+            <div class="card" id="app-icon-card" style="display:none;">
+              <div class="card-title">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+                Uygulama ikonu
+              </div>
+              <div class="aic-opts" id="app-icon-opts"></div>
+              <div class="aic-note">Ana ekrandaki ikon birkaç saniye içinde değişir. Bazı telefonlarda eski kısayol kaybolur; uygulama listesinden yeniden ekleyebilirsin.</div>
+            </div>
+
             <!-- Şifre Değiştir (autocomplete kapalı — tarayıcı giriş şifresini buraya yazmasın) -->
             <div class="card">
               <div class="card-title">
@@ -10316,7 +10326,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.40"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.41"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -20820,7 +20830,36 @@ service cloud.firestore {
       renderFontSettings();
       setTimeout(() => { try { lpFitStats(); } catch (e) {} }, 60);
     }
+    const LP_APP_ICONS = [
+      { id: "default", name: "Varsayılan" },
+      { id: "dark", name: "Karanlık" },
+      { id: "pixel", name: "Piksel" },
+      { id: "nobg", name: "Arka plansız" },
+    ];
+    function lpAppIconApi() {
+      try { const a = window.AndroidAppIcon; return a && typeof a.setIcon === "function" && typeof a.getIcon === "function" ? a : null; } catch (e) { return null; }
+    }
+    function renderAppIconSettings() {
+      const card = document.getElementById("app-icon-card");
+      const box = document.getElementById("app-icon-opts");
+      if (!card || !box) return;
+      const api = lpAppIconApi();
+      if (!api) { card.style.display = "none"; return; }
+      card.style.display = "";
+      let cur = "default";
+      try { cur = String(api.getIcon() || "default"); } catch (e) {}
+      box.innerHTML = LP_APP_ICONS.map(o => `<button type="button" class="aic-opt${o.id === cur ? " on" : ""}" onclick="setLpAppIcon('${o.id}')"><span class="aic-prev aic-${o.id}"><img src="app-icons/app-icon-${o.id}.png" alt="" loading="lazy"></span><b>${escHtml(o.name)}</b></button>`).join("");
+    }
+    function setLpAppIcon(id) {
+      const api = lpAppIconApi();
+      if (!api) return;
+      let ok = false;
+      try { ok = !!api.setIcon(id); } catch (e) {}
+      renderAppIconSettings();
+      showToast(ok ? "Uygulama ikonu değişti ✓" : "İkon değiştirilemedi", ok ? undefined : "err");
+    }
     function renderFontSettings() {
+      try { renderAppIconSettings(); } catch (e) {}
       const box = document.getElementById("font-opts");
       if (!box) return;
       let cur = "default";
@@ -21143,19 +21182,22 @@ service cloud.firestore {
     function lpFitStats(root) {
       try {
         const px = document.documentElement.getAttribute("data-font") === "pixel";
-        if (px && document.fonts && document.fonts.status !== "loaded" && !window._lpFitWait) { window._lpFitWait = 1; document.fonts.ready.then(() => { window._lpFitWait = 0; lpFitStats(); }); }
-        (root || document).querySelectorAll(".page.active .stat-value").forEach(el => { if (!el.__lpCu) lpFitOne(el, px); });
+        if (document.fonts && document.fonts.status !== "loaded" && !window._lpFitWait) { window._lpFitWait = 1; document.fonts.ready.then(() => { window._lpFitWait = 0; lpFitStats(); }); }
+        (root || document).querySelectorAll(".page.active :is(.stat-value, .adv-amount, .tdy-stat b)").forEach(el => { if (!el.__lpCu) lpFitOne(el, px); });
+        const tb = document.getElementById("top-bar-title"); if (tb) lpFitOne(tb, true, 11);
       } catch (e) {}
     }
-    function lpFitOne(el, px) {
+    function lpFitOne(el, px, min) {
       try {
         if (px === undefined) px = document.documentElement.getAttribute("data-font") === "pixel";
         el.style.removeProperty("font-size");
         if (!px || !el.clientWidth) return;
         let fs = Math.round(parseFloat(getComputedStyle(el).fontSize) || 18);
-        while (el.scrollWidth > el.clientWidth + 1 && fs > 10) { fs -= 1; el.style.setProperty("font-size", fs + "px", "important"); }
+        const lo = min || 10;
+        while (el.scrollWidth > el.clientWidth + 1 && fs > lo) { fs -= 1; el.style.setProperty("font-size", fs + "px", "important"); }
       } catch (e) {}
     }
+    try { document.addEventListener("DOMContentLoaded", () => { const tb = document.getElementById("top-bar-title"); if (tb && window.MutationObserver) new MutationObserver(() => { clearTimeout(window._lpTbT); window._lpTbT = setTimeout(() => lpFitOne(tb, true, 11), 30); }).observe(tb, { childList: true, characterData: true, subtree: true }); }); } catch (e) {}
     window.addEventListener("resize", () => { clearTimeout(window._lpFitT); window._lpFitT = setTimeout(() => lpFitStats(), 150); });
     function lpCountUp(root) {
       try { lpFitStats(root); } catch (e) {}
@@ -25088,6 +25130,16 @@ service cloud.firestore {
       restoreSplanScrollPositions(root);
     }
 
+    function splanTplNameHtml(name) {
+      const parts = String(name || "").split(/\s+[-–—·\/]\s+/).filter(Boolean);
+      return parts.length > 1 ? parts.slice(0, 2).map(escHtml).join("<br>") : escHtml(name || "");
+    }
+    function splanShortName(name) {
+      const p = String(name || "").trim().split(/\s+/);
+      if (p.length < 2) return p[0] || "";
+      const last = p[p.length - 1];
+      return p[0] + " " + last.charAt(0).toLocaleUpperCase("tr-TR") + ".";
+    }
     function renderShiftPlanPage() {
       const root = document.getElementById("shift-plan-root");
       if (!root) return;
@@ -25130,9 +25182,13 @@ service cloud.firestore {
       const tplColor = t => t.color || TPL_COLORS[templates.indexOf(t) % TPL_COLORS.length] || "#3b82f6";
 
       // Legend badges
-      const legendHtml = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center;">
-        <span style="font-size:11px;color:var(--text3);margin-right:4px;">Vardiyalar:</span>
-        ${templates.map(t => `<span style="background:${tplColor(t)}18;color:${tplColor(t)};border:1px solid ${tplColor(t)}44;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;" onclick="shiftClipboard={id:'${t.id}',label:'${escHtml(t.name)}',color:'${tplColor(t)}',start:'${t.startTime||""}',end:'${t.endTime||""}'};showToast('${escHtml(t.name)} kopyalandı — hücreye yapıştır');document.querySelectorAll('.splan-legend-sel').forEach(e=>e.classList.remove('splan-legend-sel'));this.classList.add('splan-legend-sel');" title="${t.startTime||""}${t.endTime?" – "+t.endTime:""}">${escHtml(t.name)}</span>`).join("")}
+      if (typeof window._splanLegendOpen !== "boolean") window._splanLegendOpen = window.innerWidth > 700 && !document.body.classList.contains("ct-native");
+      const legendDots = templates.slice(0, 6).map(t => `<i style="background:${tplColor(t)}"></i>`).join("") + '<i style="background:#fb923c"></i><i style="background:#38bdf8"></i><i style="background:#d946ef"></i>';
+      const legendHtml = `<details class="splan-legend"${window._splanLegendOpen ? " open" : ""} ontoggle="window._splanLegendOpen=this.open">
+        <summary><span class="splan-legend-sum-t">Renkler</span><span class="splan-legend-dots">${legendDots}</span><svg class="splan-legend-car" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></summary>
+        <div class="splan-legend-body">
+        <span class="splan-legend-lbl" style="font-size:11px;color:var(--text3);margin-right:4px;">Vardiyalar:</span>
+        ${templates.map(t => `<span class="splan-tpl-chip" style="background:${tplColor(t)}18;color:${tplColor(t)};border:1px solid ${tplColor(t)}44;border-radius:6px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;" onclick="shiftClipboard={id:'${t.id}',label:'${escHtml(t.name)}',color:'${tplColor(t)}',start:'${t.startTime||""}',end:'${t.endTime||""}'};showToast('${escHtml(t.name)} kopyalandı — hücreye yapıştır');document.querySelectorAll('.splan-legend-sel').forEach(e=>e.classList.remove('splan-legend-sel'));this.classList.add('splan-legend-sel');" title="${t.startTime||""}${t.endTime?" – "+t.endTime:""}">${escHtml(t.name)}</span>`).join("")}
         ${templates.length === 0 ? `<span style="font-size:11px;color:var(--text3);">Henüz vardiya şablonu yok. <button onclick="navTo('settings')" style="background:none;border:none;color:var(--accent);cursor:pointer;font-size:11px;text-decoration:underline;">Ayarlardan ekle →</button></span>` : ""}
         <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <span class="splan-hint-desktop" style="font-size:10px;color:var(--text3);">Ctrl+tıkla: çoklu seçim · seçili hücreye tıkla: menü</span>
@@ -25142,7 +25198,8 @@ service cloud.firestore {
           <span class="splan-legend-chip splan-legend-leave">İzinli</span>
           <span class="splan-legend-chip splan-legend-swap">Takas</span>
         </span>
-      </div>`;
+        </div>
+      </details>`;
 
       // Header row (days)
       const headerCells = weekDays.map(d =>
@@ -25195,7 +25252,7 @@ service cloud.firestore {
             if (assignedTpl) {
               const tc = tplColor(assignedTpl);
               cellContent = `<span class="splan-cell-tag" style="color:#bae6fd;">Resmi Tatil</span>
-                <span class="splan-cell-title" style="color:${tc};">${statusDot}${escHtml(assignedTpl.name)}</span>
+                <span class="splan-cell-title" style="color:${tc};">${statusDot}${splanTplNameHtml(assignedTpl.name)}</span>
                 <div class="splan-cell-time" style="color:#e0f2fe;">${assignedTpl.startTime||""}${assignedTpl.endTime?"–"+assignedTpl.endTime:""}</div>${rateChip}`;
             } else {
               cellContent = `<span class="splan-cell-title" style="color:#7dd3fc;">Resmi Tatil</span>${planHrRow ? rateChip : ""}`;
@@ -25208,7 +25265,7 @@ service cloud.firestore {
               const tc = tplColor(assignedTpl);
               const statusDot = isWorking ? `<span style="width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block;margin-right:3px;"></span>` : hasDone ? `<span style="width:6px;height:6px;border-radius:50%;background:var(--text4);display:inline-block;margin-right:3px;"></span>` : "";
               cellContent = `<span class="splan-cell-tag" style="color:#fb923c;">Hafta Tatili</span>
-                <span class="splan-cell-title" style="color:${tc};">${statusDot}${escHtml(assignedTpl.name)}</span>
+                <span class="splan-cell-title" style="color:${tc};">${statusDot}${splanTplNameHtml(assignedTpl.name)}</span>
                 <div class="splan-cell-time" style="color:#fdba74;">${assignedTpl.startTime||""}${assignedTpl.endTime?"–"+assignedTpl.endTime:""}</div>${payChip}`;
             } else {
               cellContent = `<span class="splan-cell-title" style="color:#fb923c;">Hafta Tatili</span>${payChip}`;
@@ -25218,7 +25275,7 @@ service cloud.firestore {
             cellBg = tc+"18";
             cellBorder = tc+"44";
             const statusDot = isWorking ? `<span style="width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block;margin-right:3px;"></span>` : hasDone ? `<span style="width:6px;height:6px;border-radius:50%;background:var(--text4);display:inline-block;margin-right:3px;"></span>` : "";
-            cellContent = `<span class="splan-cell-title" style="color:${tc};">${statusDot}${escHtml(assignedTpl.name)}</span>
+            cellContent = `<span class="splan-cell-title" style="color:${tc};">${statusDot}${splanTplNameHtml(assignedTpl.name)}</span>
               <div class="splan-cell-time" style="color:var(--text3);">${assignedTpl.startTime||""}${assignedTpl.endTime?"–"+assignedTpl.endTime:""}</div>${rateChip}`;
           } else if (planHrRow) {
             cellBg = "rgba(167, 139, 250, 0.14)";
@@ -25265,7 +25322,7 @@ service cloud.firestore {
             <div style="display:flex;align-items:center;gap:8px;">
               <div class="splan-avatar${lpAvCls(w)}" style="width:30px;height:30px;border-radius:50%;background:${col}22;color:${col};font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${init}</div>
               <div style="min-width:0;flex:1;">
-                <div class="splan-worker-name">${escHtml(w.name)}</div>
+                <div class="splan-worker-name" title="${escHtml(w.name)}"><span class="splan-nm-full">${escHtml(w.name)}</span><span class="splan-nm-short">${escHtml(splanShortName(w.name))}</span></div>
               </div>
             </div>
           </td>
@@ -25277,7 +25334,7 @@ service cloud.firestore {
       // Prev/Next week buttons
       const prevWk = (() => { const d = getMondayOfWeek(shiftPlanWeek); d.setDate(d.getDate()-7); return getISOWeekKey(d); })();
       const nextWk = (() => { const d = getMondayOfWeek(shiftPlanWeek); d.setDate(d.getDate()+7); return getISOWeekKey(d); })();
-      const wkLabel = `${monday.getDate()}.${monday.getMonth()+1} – ${weekDays[6].day}.${weekDays[6].month} · ${monday.getFullYear()}`;
+      const wkLabel = `${monday.getDate()}.${monday.getMonth()+1} – ${weekDays[6].day}.${weekDays[6].month}<span class="splan-wk-y"> · ${monday.getFullYear()}</span>`;
 
       const swapBannerRows = getPendingShiftSwapBannerRows().filter(r =>
         weekDays.some(d => d.key === r.myDateKey || d.key === (r.peerDateKey || r.myDateKey))
@@ -25317,21 +25374,22 @@ service cloud.firestore {
         : gridOne(workerRows, filtered.length > 0, "plan");
       root.innerHTML = `
         <!-- Toolbar -->
-        <div class="splan-toolbar">
-          <div style="display:flex;align-items:center;gap:6px;background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:4px;">
-            <button onclick="clearShiftPlanSelection();shiftPlanWeek='${prevWk}';renderShiftPlanPage();" style="background:none;border:none;cursor:pointer;color:var(--text2);padding:5px 9px;border-radius:7px;">◀</button>
-            <span style="font-size:13px;font-weight:700;color:var(--text);min-width:170px;text-align:center;">${wkLabel}</span>
-            <button onclick="clearShiftPlanSelection();shiftPlanWeek='${nextWk}';renderShiftPlanPage();" style="background:none;border:none;cursor:pointer;color:var(--text2);padding:5px 9px;border-radius:7px;">▶</button>
+        <div class="splan-toolbar${shiftPlanFilter ? " splan-search-open" : ""}">
+          <div class="splan-wk">
+            <button class="splan-wk-b" aria-label="Önceki hafta" onclick="clearShiftPlanSelection();shiftPlanWeek='${prevWk}';renderShiftPlanPage();"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="15 18 9 12 15 6"/></svg></button>
+            <span class="splan-wk-l">${wkLabel}</span>
+            <button class="splan-wk-b" aria-label="Sonraki hafta" onclick="clearShiftPlanSelection();shiftPlanWeek='${nextWk}';renderShiftPlanPage();"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="9 18 15 12 9 6"/></svg></button>
           </div>
-          <button onclick="clearShiftPlanSelection();shiftPlanWeek=thisWeekKey();renderShiftPlanPage();" class="btn btn-secondary btn-sm">Bu Hafta</button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="openPatronShiftSwapModal()" title="İki personel arasında takas">⇄ Takas Yap</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="sendPendingShiftPlanNotifs()" ${pendingNotifN ? "" : "disabled"} title="Ayarları bitirdikten sonra, vardiyası değişen personele bildirim gider">${pendingNotifN ? "Bildirim gönder (" + pendingNotifN + ")" : "Bildirim gönder"}</button>
-          <div style="flex:1;"></div>
-          <div style="position:relative;">
+          <button onclick="clearShiftPlanSelection();shiftPlanWeek=thisWeekKey();renderShiftPlanPage();" class="btn btn-secondary btn-sm splan-ib${shiftPlanWeek === thisWeekKey() ? " splan-ib-on" : ""}" title="Bu hafta" aria-label="Bu hafta"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><rect x="11" y="13" width="4" height="4" fill="currentColor" stroke="none"/></svg><span class="splan-ib-t">Bu Hafta</span></button>
+          <button type="button" class="btn btn-secondary btn-sm splan-ib" onclick="openPatronShiftSwapModal()" title="İki personel arasında takas" aria-label="Takas yap"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="17 3 21 7 17 11"/><line x1="21" y1="7" x2="7" y2="7"/><polyline points="7 13 3 17 7 21"/><line x1="3" y1="17" x2="17" y2="17"/></svg><span class="splan-ib-t">Takas Yap</span></button>
+          <button type="button" class="btn btn-primary btn-sm splan-ib" onclick="sendPendingShiftPlanNotifs()" ${pendingNotifN ? "" : "disabled"} title="Ayarları bitirdikten sonra, vardiyası değişen personele bildirim gider" aria-label="Bildirim gönder"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="splan-ib-t">Bildirim gönder</span>${pendingNotifN ? `<b class="splan-ib-n">${pendingNotifN}</b>` : ""}</button>
+          <button type="button" class="btn btn-secondary btn-sm splan-ib splan-search-tg${shiftPlanFilter ? " splan-ib-on" : ""}" aria-label="Personel ara" onclick="const tb=this.closest('.splan-toolbar');tb.classList.toggle('splan-search-open');if(tb.classList.contains('splan-search-open'))setTimeout(()=>tb.querySelector('.splan-search input')?.focus(),30);"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+          <div class="splan-tb-sp" style="flex:1;"></div>
+          <div class="splan-search" style="position:relative;">
             <svg style="position:absolute;left:9px;top:50%;transform:translateY(-50%);" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--text3)" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             <input type="text" placeholder="Personel ara…" value="${escHtml(shiftPlanFilter)}"
               oninput="clearShiftPlanSelection();shiftPlanFilter=this.value;renderShiftPlanPage();"
-              style="background:var(--bg2);border:1px solid var(--border);border-radius:9px;color:var(--text);padding:7px 11px 7px 30px;font-size:12px;outline:none;width:180px;">
+              style="background:var(--bg2);border:1px solid var(--border);border-radius:9px;color:var(--text);padding:7px 11px 7px 30px;font-size:12px;outline:none;width:180px;box-sizing:border-box;">
           </div>
         </div>
         ${pendingNotifN ? `<div style="font-size:12px;color:var(--accent);margin:-6px 0 12px;line-height:1.45;">Plan kaydedildi. İşiniz bitince <b>Bildirim gönder</b> — yalnızca vardiyası değişen ${pendingNotifN} personele gider.</div>` : ""}
@@ -53213,23 +53271,26 @@ html[data-font="pixel"] body { font-size-adjust: none !important; font-variant-n
 html[data-font="pixel"] :is(input, textarea, select) { font-family: 'LpNum', 'Pixelify Sans', monospace; }
 html[data-font="pixel"] *, html[data-font="retro"] * { transform-style: flat; }
 /* küçük rozet/etiketler piksel yazıda okunmuyordu: standart yazı + en az 11px */
-html:is([data-font="pixel"], [data-font="retro"]) :is(.day-row-pill, .day-status-pill, .req-type-badge, .myh-chip, .stat-label, .day-num-d, .badge, .pill, small, .mlc-t small, .tdy-sub, .pf-mini small) {
+html[data-font="retro"] :is(.day-row-pill, .day-status-pill, .req-type-badge, .myh-chip, .stat-label, .day-num-d, .badge, .pill, small, .mlc-t small, .tdy-sub, .pf-mini small) {
   font-family: 'Barlow', system-ui, sans-serif !important; font-size-adjust: none !important; -webkit-font-smoothing: antialiased; letter-spacing: .01em; }
-html:is([data-font="pixel"], [data-font="retro"]) :is(.day-row-pill, .day-status-pill, .req-type-badge, .myh-chip) { font-size: 11px !important; font-weight: 700 !important; }
+html[data-font="retro"] :is(.day-row-pill, .day-status-pill, .req-type-badge, .myh-chip) { font-size: 11px !important; font-weight: 700 !important; }
+html[data-font="pixel"] :is(.day-row-pill, .day-status-pill, .req-type-badge, .myh-chip, .badge, .pill) { font-size: 8.5px !important; letter-spacing: 0 !important; }
+html[data-font="pixel"] :is(.stat-label, small, .tdy-sub) { font-size: 9.5px !important; }
+html[data-font="pixel"] :is(#page-month, #page-today #today-recent) .day-row-pill { font-size: 7.5px !important; padding: 2px 4px !important; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ═══ 1.1.40: Piksel = 8-bit atari başlık stili ═══ */
-@font-face { font-family: 'LpArcade'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(fonts/PressStart2P-400-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C4, U+2C60-2C7F, U+A720-A7FF; size-adjust: 74%; }
-@font-face { font-family: 'LpArcade'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(fonts/PressStart2P-400-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; size-adjust: 74%; }
+@font-face { font-family: 'LpArcade'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(fonts/LpArcade-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C4, U+2C60-2C7F, U+A720-A7FF; ascent-override: 156%; descent-override: 44%; line-gap-override: 0%; size-adjust: 74%; }
+@font-face { font-family: 'LpArcade'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(fonts/LpArcade-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; ascent-override: 156%; descent-override: 44%; line-gap-override: 0%; size-adjust: 74%; }
 html[data-font="pixel"] { --font-display: 'LpNum', 'Pixelify Sans', monospace; --lp-px-sh1: color-mix(in srgb, currentColor 42%, #000); --lp-px-sh2: color-mix(in srgb, currentColor 22%, #000); }
 html[data-theme="light"][data-font="pixel"] { --lp-px-sh1: color-mix(in srgb, currentColor 45%, #fff0); --lp-px-sh2: color-mix(in srgb, currentColor 25%, #fff0); }
 html[data-font="pixel"] body { font-weight: 500; letter-spacing: .01em; }
 html[data-font="pixel"] :is(b, strong, .btn, th, label) { font-weight: 700; }
 html[data-font="pixel"] .btn { font-weight: 700 !important; letter-spacing: .03em; }
 /* başlıklar ve büyük sayılar: kalın köşeli arcade harfler + sağ alta blok gölge */
-html[data-font="pixel"] :is(.main-header-title, .card-title, .section-hd, .stat-value, #month-title, .modal-title, .tdy-title, .pf-title, .ann-h1, .pfs-num, .pfs-pts, .pf-score, .mp-top-t > b, .anim-opt > b, .aus-title, .stat-value-wrap, .tdy-stat b) {
+html[data-font="pixel"] :is(.main-header-title, .card-title, .section-hd, .stat-value, #month-title, .modal-title, .tdy-title, .pf-title, .ann-h1, .pfs-num, .pfs-pts, .pf-score, .mp-top-t > b, .anim-opt > b, .aus-title, .stat-value-wrap, .tdy-stat b, .top-bar-title, #adv-month-title, .adv-amount) {
   font-family: 'LpArcade', 'Pixelify Sans', monospace !important; font-weight: 400 !important; letter-spacing: 0 !important;
   -webkit-font-smoothing: none; text-rendering: optimizeSpeed; line-height: 1.35; }
-html[data-font="pixel"] body :is(.main-header-title, .card-title, .section-hd, .stat-value, #month-title, .modal-title, .tdy-title, .pf-title, .ann-h1, .pfs-num, .pfs-pts, .pf-score, .mp-top-t > b, .anim-opt > b, .aus-title, .stat-value-wrap, .tdy-stat b) { text-shadow: 1px 1px 0 var(--lp-px-sh1), 2px 2px 0 var(--lp-px-sh2) !important; }
-html[data-font="pixel"] body :is(.main-header-title, #month-title, .ann-h1, .aus-title) { text-shadow: 1px 1px 0 var(--lp-px-sh1), 2px 2px 0 var(--lp-px-sh1), 3px 3px 0 var(--lp-px-sh2) !important; }
+html[data-font="pixel"] body :is(.main-header-title, .card-title, .section-hd, .stat-value, #month-title, .modal-title, .tdy-title, .pf-title, .ann-h1, .pfs-num, .pfs-pts, .pf-score, .mp-top-t > b, .anim-opt > b, .aus-title, .stat-value-wrap, .tdy-stat b, .top-bar-title, #adv-month-title, .adv-amount) { text-shadow: 1px 1px 0 var(--lp-px-sh1), 2px 2px 0 var(--lp-px-sh2) !important; }
+html[data-font="pixel"] body :is(.main-header-title, #month-title, .ann-h1, .aus-title, .top-bar-title, #adv-month-title) { text-shadow: 1px 1px 0 var(--lp-px-sh1), 2px 2px 0 var(--lp-px-sh1), 3px 3px 0 var(--lp-px-sh2) !important; }
 html[data-font="pixel"] .stat-value-wrap { font-size: 20px !important; }
 html[data-font="pixel"] .stat-value { white-space: nowrap; overflow: hidden; text-overflow: clip; font-size: 22px !important; line-height: 1.5 !important; }
 @media (max-width: 600px) { html[data-font="pixel"] .stat-value { font-size: 18px !important; } html[data-font="pixel"] .main-header-title { font-size: 16px !important; } }
@@ -53237,6 +53298,147 @@ html[data-font="pixel"] .main-header-title { white-space: nowrap; overflow: hidd
 html[data-font="pixel"] .modal-title, html[data-font="pixel"] .card-title { overflow-wrap: anywhere; }
 /* marka bloğu her zaman standart (önceki kural korunur) */
 html[data-font] .nav-logo :is(*) { text-shadow: none !important; }
+
+/* ═══ 1.1.41: Piksel = her yerde aynı arcade harf/rakam/işaret + blok gölge ═══ */
+@font-face { font-family: 'LpArcadeT'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/LpArcade-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C4, U+2C60-2C7F, U+A720-A7FF; ascent-override: 156%; descent-override: 44%; line-gap-override: 0%; size-adjust: 64%; }
+@font-face { font-family: 'LpArcadeT'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/LpArcade-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; ascent-override: 156%; descent-override: 44%; line-gap-override: 0%; size-adjust: 64%; }
+html[data-font="pixel"] { --font-body: 'LpArcadeT', 'Pixelify Sans', monospace; --font-display: 'LpArcade', 'Pixelify Sans', monospace; font-synthesis: none; }
+html[data-font="pixel"] body, html[data-font="pixel"] :is(input, textarea, select, button) { font-family: 'LpArcadeT', 'Pixelify Sans', monospace; letter-spacing: 0 !important; font-variant-numeric: normal; }
+html[data-font="pixel"] body :where(*:not(input, textarea, select, svg, svg *, .nav-logo, .nav-logo *)) { text-shadow: 1px 1px 0 var(--lp-px-sh1); }
+html[data-font="pixel"] body :where(input, textarea, select)::placeholder { text-shadow: none; }
+html[data-font="pixel"] [style*="font-family"]:not([style*="var(--font"]):not(.nav-logo *):not(.font-sample):not(.font-sample *) { font-family: inherit !important; }
+html[data-font="pixel"] :is(code, pre, kbd) { font-family: 'LpArcadeT', monospace !important; }
+
+
+/* ═══ 1.1.41: Vardiya Planı sade üst çubuk + katlanır renkler ═══ */
+.splan-wk { display: flex; align-items: center; gap: 4px; background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 3px; min-width: 0; }
+.splan-wk-b { background: none; border: none; cursor: pointer; color: var(--text2); width: 30px; height: 30px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.splan-wk-b:hover { background: rgba(128,128,128,.12); }
+.splan-wk-l { font-size: 13px; font-weight: 700; color: var(--text); min-width: 150px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.splan-ib { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; position: relative; white-space: nowrap; }
+.splan-ib svg { flex-shrink: 0; }
+.splan-ib-n { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: rgba(0,0,0,.28); font-size: 10px; line-height: 17px; text-align: center; }
+.splan-search-tg { display: none !important; }
+.splan-ib-on { border-color: var(--accent) !important; color: var(--accent) !important; }
+.splan-nm-short { display: none; }
+.splan-legend { margin-bottom: 12px; }
+.splan-legend > summary { list-style: none; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 11px; font-weight: 700; color: var(--text3); padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg2); user-select: none; }
+.splan-legend > summary::-webkit-details-marker { display: none; }
+.splan-legend-dots { display: inline-flex; gap: 3px; }
+.splan-legend-dots i { width: 8px; height: 8px; border-radius: 2px; display: block; }
+.splan-legend-car { transition: transform .2s; }
+.splan-legend[open] .splan-legend-car { transform: rotate(180deg); }
+.splan-legend-body { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.splan-cell-title br + * {}
+@media (max-width: 700px) {
+  #page-shifts .splan-toolbar { flex-wrap: nowrap !important; gap: 6px !important; }
+  #page-shifts .splan-wk { flex: 1 1 auto; }
+  #page-shifts .splan-wk-l { min-width: 0; flex: 1; font-size: 12px; }
+  #page-shifts .splan-wk-y { display: none; }
+  #page-shifts .splan-ib { width: 38px; height: 38px; padding: 0 !important; flex-shrink: 0; border-radius: 10px !important; }
+  #page-shifts .splan-ib-t, #page-shifts .splan-tb-sp { display: none !important; }
+  #page-shifts .splan-ib-n { position: absolute; top: -5px; right: -5px; background: var(--red, #ef4444); color: #fff; }
+  #page-shifts .splan-search-tg { display: inline-flex !important; }
+  #page-shifts .splan-toolbar { flex-wrap: wrap !important; }
+  #page-shifts .splan-toolbar > .splan-wk { flex: 1 1 0; }
+  #page-shifts .splan-search { display: none; flex: 1 1 100%; order: 9; }
+  #page-shifts .splan-search-open .splan-search { display: block; }
+  #page-shifts .splan-search input { width: 100% !important; height: 36px; }
+  #page-shifts .splan-legend > summary { padding: 5px 9px; }
+  #page-shifts .splan-legend-body { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; gap: 6px; }
+  #page-shifts .splan-legend-body::-webkit-scrollbar { display: none; }
+  #page-shifts .splan-legend-body > * { flex-shrink: 0; }
+  #page-shifts .splan-legend-body > span:last-child { margin-left: 0 !important; flex-wrap: nowrap !important; }
+  #page-shifts .splan-legend-lbl { display: none; }
+  #page-shifts .splan-legend-chip, #page-shifts .splan-tpl-chip { white-space: nowrap; font-size: 10px !important; padding: 3px 8px !important; }
+  #page-shifts .shift-plan-scroll .shift-plan-table > thead > tr > th:first-child,
+  #page-shifts .shift-plan-scroll .shift-plan-table > tbody > tr > td:first-child { min-width: 104px !important; max-width: 104px !important; width: 104px !important; padding: 6px 6px !important; }
+  #page-shifts .shift-plan-scroll .splan-avatar { width: 26px !important; height: 26px !important; font-size: 9px !important; }
+  #page-shifts .shift-plan-scroll .splan-worker-name { display: block !important; -webkit-line-clamp: unset !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis; max-width: 66px !important; font-size: 11px !important; }
+  #page-shifts .splan-nm-full { display: none; }
+  #page-shifts .splan-nm-short { display: inline; }
+  #page-shifts .shift-plan-scroll th.splan-day-h, #page-shifts .shift-plan-scroll td.splan-day-c { min-width: 76px !important; max-width: 76px !important; width: 76px !important; padding: 3px !important; }
+  #page-shifts .shift-plan-scroll .splan-cell-inner { height: 58px !important; min-height: 58px !important; max-height: 58px !important; padding: 4px 3px !important; border-radius: 8px !important; border-width: 1.5px !important; }
+  #page-shifts .shift-plan-scroll .splan-cell-title { font-size: 10px !important; line-height: 1.15 !important; }
+  #page-shifts .shift-plan-scroll .splan-cell-time { font-size: 9px !important; margin-top: 2px !important; }
+  #page-shifts .shift-plan-scroll .splan-cell-tag { font-size: 8px !important; }
+  html[data-font="pixel"] #page-shifts .shift-plan-scroll .splan-cell-title { font-size: 9px !important; line-height: 1.3 !important; }
+  html[data-font="pixel"] #page-shifts .shift-plan-scroll .splan-cell-time { font-size: 8px !important; letter-spacing: -.02em !important; }
+  html[data-font="pixel"] #page-shifts .shift-plan-scroll .splan-worker-name { font-size: 10px !important; }
+  html[data-font="pixel"] #page-shifts .splan-wk-l { font-size: 11px; }
+}
+
+  body.ct-native #page-shifts .splan-toolbar { flex-wrap: nowrap !important; gap: 6px !important; }
+  body.ct-native #page-shifts .splan-wk { flex: 1 1 auto; }
+  body.ct-native #page-shifts .splan-wk-l { min-width: 0; flex: 1; font-size: 12px; }
+  body.ct-native #page-shifts .splan-wk-y { display: none; }
+  body.ct-native #page-shifts .splan-ib { width: 38px; height: 38px; padding: 0 !important; flex-shrink: 0; border-radius: 10px !important; }
+  body.ct-native #page-shifts .splan-ib-t, body.ct-native #page-shifts .splan-tb-sp { display: none !important; }
+  body.ct-native #page-shifts .splan-ib-n { position: absolute; top: -5px; right: -5px; background: var(--red, #ef4444); color: #fff; }
+  body.ct-native #page-shifts .splan-search-tg { display: inline-flex !important; }
+  body.ct-native #page-shifts .splan-toolbar { flex-wrap: wrap !important; }
+  body.ct-native #page-shifts .splan-toolbar > .splan-wk { flex: 1 1 0; }
+  body.ct-native #page-shifts .splan-search { display: none; flex: 1 1 100%; order: 9; }
+  body.ct-native #page-shifts .splan-search-open .splan-search { display: block; }
+  body.ct-native #page-shifts .splan-search input { width: 100% !important; height: 36px; }
+  body.ct-native #page-shifts .splan-legend > summary { padding: 5px 9px; }
+  body.ct-native #page-shifts .splan-legend-body { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; gap: 6px; }
+  body.ct-native #page-shifts .splan-legend-body::-webkit-scrollbar { display: none; }
+  body.ct-native #page-shifts .splan-legend-body > * { flex-shrink: 0; }
+  body.ct-native #page-shifts .splan-legend-body > span:last-child { margin-left: 0 !important; flex-wrap: nowrap !important; }
+  body.ct-native #page-shifts .splan-legend-lbl { display: none; }
+  body.ct-native #page-shifts .splan-legend-chip, body.ct-native #page-shifts .splan-tpl-chip { white-space: nowrap; font-size: 10px !important; padding: 3px 8px !important; }
+  body.ct-native #page-shifts .shift-plan-scroll .shift-plan-table > thead > tr > th:first-child,
+  body.ct-native #page-shifts .shift-plan-scroll .shift-plan-table > tbody > tr > td:first-child { min-width: 104px !important; max-width: 104px !important; width: 104px !important; padding: 6px 6px !important; }
+  body.ct-native #page-shifts .shift-plan-scroll .splan-avatar { width: 26px !important; height: 26px !important; font-size: 9px !important; }
+  body.ct-native #page-shifts .shift-plan-scroll .splan-worker-name { display: block !important; -webkit-line-clamp: unset !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis; max-width: 66px !important; font-size: 11px !important; }
+  body.ct-native #page-shifts .splan-nm-full { display: none; }
+  body.ct-native #page-shifts .splan-nm-short { display: inline; }
+  body.ct-native #page-shifts .shift-plan-scroll th.splan-day-h, body.ct-native #page-shifts .shift-plan-scroll td.splan-day-c { min-width: 76px !important; max-width: 76px !important; width: 76px !important; padding: 3px !important; }
+  body.ct-native #page-shifts .shift-plan-scroll .splan-cell-inner { height: 58px !important; min-height: 58px !important; max-height: 58px !important; padding: 4px 3px !important; border-radius: 8px !important; border-width: 1.5px !important; }
+  body.ct-native #page-shifts .shift-plan-scroll .splan-cell-title { font-size: 10px !important; line-height: 1.15 !important; }
+  body.ct-native #page-shifts .shift-plan-scroll .splan-cell-time { font-size: 9px !important; margin-top: 2px !important; }
+  body.ct-native #page-shifts .shift-plan-scroll .splan-cell-tag { font-size: 8px !important; }
+  html[data-font="pixel"] body.ct-native #page-shifts .shift-plan-scroll .splan-cell-title { font-size: 9px !important; line-height: 1.3 !important; }
+  html[data-font="pixel"] body.ct-native #page-shifts .shift-plan-scroll .splan-cell-time { font-size: 8px !important; letter-spacing: -.02em !important; }
+  html[data-font="pixel"] body.ct-native #page-shifts .shift-plan-scroll .splan-worker-name { font-size: 10px !important; }
+  html[data-font="pixel"] body.ct-native #page-shifts .splan-wk-l { font-size: 11px; }
+
+
+/* ═══ 1.1.41: taşma koruması ═══ */
+.top-bar-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-card { min-width: 0; box-sizing: border-box; }
+.stat-card .stat-value { max-width: 100%; }
+.adv-amount { white-space: nowrap; }
+.adv-row .adv-info { min-width: 0; }
+.adv-desc { overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  #page-shifts .shift-plan-scroll .splan-cell-title { white-space: normal !important; display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: normal; overflow-wrap: anywhere; }
+}
+body.ct-native #page-shifts .shift-plan-scroll .splan-cell-title { white-space: normal !important; display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: normal; overflow-wrap: anywhere; }
+
+/* ═══ 1.1.41: telefonda üst çubuk sade ═══ */
+@media (max-width: 480px) {
+  #top-bar-actions #refresh-btn { font-size: 0 !important; width: 36px; height: 36px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; gap: 0; border-radius: 10px !important; }
+  #top-bar-actions #refresh-btn svg { display: none; }
+  #top-bar-actions #refresh-btn::before { content: ""; width: 15px; height: 15px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27black%27 stroke-width=%272.5%27%3E%3Cpolyline points=%2723 4 23 10 17 10%27/%3E%3Cpath d=%27M20.49 15a9 9 0 1 1-2.12-9.36L23 10%27/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27black%27 stroke-width=%272.5%27%3E%3Cpolyline points=%2723 4 23 10 17 10%27/%3E%3Cpath d=%27M20.49 15a9 9 0 1 1-2.12-9.36L23 10%27/%3E%3C/svg%3E") center/contain no-repeat; }
+  html[data-font="pixel"] .top-bar-clock { font-size: 14px !important; }
+}
+html[data-font="pixel"] .top-bar-clock { font-family: 'LpArcade', monospace !important; text-shadow: 1px 1px 0 var(--lp-px-sh1), 2px 2px 0 var(--lp-px-sh2) !important; }
+
+/* ═══ 1.1.41: uygulama ikonu seçici ═══ */
+.aic-opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 420px) { .aic-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.aic-opt { background: #121212; border: 2px solid rgba(140,140,140,.22); border-radius: 14px; padding: 12px 6px 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; color: var(--text2); min-width: 0; }
+.aic-opt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.aic-opt b { font-size: 11px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.aic-opt.on b { color: var(--accent); }
+.aic-prev { width: 58px; height: 58px; border-radius: 16px; box-shadow: 0 0 0 1px rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.aic-prev img { width: 100%; height: 100%; object-fit: cover; image-rendering: auto; }
+.aic-pixel img { image-rendering: pixelated; }
+.aic-nobg { background: linear-gradient(135deg, #2b3a55, #5b4a6e 55%, #1f2c3f); }
+.aic-nobg img { width: 86%; height: 86%; }
+.aic-note { font-size: 11px; color: var(--text3); margin-top: 10px; line-height: 1.45; }
 /* ═══ 1.1.40: fotoğraflar çerçevede ortalı ═══ */
 .lp-ph, .mp-av { background-size: cover !important; background-position: center center !important; background-repeat: no-repeat !important; }
 img:is(.lp-ph, [class*="avatar"], [class*="-av"]) { object-fit: cover; object-position: center; }

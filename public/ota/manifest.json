@@ -1,9 +1,29 @@
 {
- "version": "1.1.40",
+ "version": "1.1.41",
  "minNativeCode": 134,
  "base": "https://lperson.web.app/",
- "builtAt": "2026-11-30T23:21:21.726Z",
+ "builtAt": "2026-12-01T09:28:57.938Z",
  "files": [
+  {
+   "p": "app-icons/app-icon-dark.png",
+   "md5": "9e564d1010bb5fd1ca0fc6486c2e1f19",
+   "size": 13183
+  },
+  {
+   "p": "app-icons/app-icon-default.png",
+   "md5": "263d1ed42039ecc995a0188f47228a99",
+   "size": 15235
+  },
+  {
+   "p": "app-icons/app-icon-nobg.png",
+   "md5": "208c48a59cf883af0d147a35eb99e78b",
+   "size": 16790
+  },
+  {
+   "p": "app-icons/app-icon-pixel.png",
+   "md5": "b44826e4e6829ed6d73e31d4015c7868",
+   "size": 8706
+  },
   {
    "p": "apple-touch-icon.png",
    "md5": "7ce78b935c6cc63b96e59b6f85593df2",
@@ -28,6 +48,16 @@
    "size": 20045
   },
   {
+   "p": "fonts/LpArcade-latin-ext.woff2",
+   "md5": "7d73ff9ec84543bae4f0d51ed18047cd",
+   "size": 9924
+  },
+  {
+   "p": "fonts/LpArcade-latin.woff2",
+   "md5": "df2ab2c281bd762317ecf8ed10496657",
+   "size": 12512
+  },
+  {
    "p": "fonts/Nunito-400-latin-ext.woff2",
    "md5": "ffdc8b0c86fb7c4937165907dc90554c",
    "size": 35588
@@ -36,6 +66,11 @@
    "p": "fonts/Nunito-400-latin.woff2",
    "md5": "166202cc391c71a57730bed12cbcb159",
    "size": 39128
+  },
+  {
+   "p": "fonts/OFL-LpArcade.txt",
+   "md5": "403193dd072d3a3f2ffb41f97f1ff6a0",
+   "size": 4692
   },
   {
    "p": "fonts/OFL-PressStart2P.txt",
@@ -74,8 +109,8 @@
   },
   {
    "p": "index.html",
-   "md5": "8005860803ad6a41e9e50dc6bd05908d",
-   "size": 2600523
+   "md5": "e27cc7992d0dc0fe4f299d1483dc2557",
+   "size": 2622261
   },
   {
    "p": "intro/dash.png",
