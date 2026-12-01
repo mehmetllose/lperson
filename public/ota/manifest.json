@@ -1,8 +1,8 @@
 {
- "version": "1.1.42",
+ "version": "1.1.43",
  "minNativeCode": 134,
  "base": "https://lperson.web.app/",
- "builtAt": "2026-12-01T15:31:48.903Z",
+ "builtAt": "2026-12-01T16:29:29.055Z",
  "files": [
   {
    "p": "app-icons/app-icon-dark.png",
@@ -109,8 +109,8 @@
   },
   {
    "p": "index.html",
-   "md5": "8dbefeca6ed2270cc3984969d42add39",
-   "size": 2649777
+   "md5": "a12013c2205f828de3c33d88e362acc4",
+   "size": 2682316
   },
   {
    "p": "intro/dash.png",

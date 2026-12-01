@@ -354,8 +354,11 @@ exports.onRequestWritePush = onDocumentWritten("requests/{requestId}", async (ev
   const companyId = after.companyId;
   if (!companyId) return;
 
+  // 1.1.43: şirket bildirim ayarları (Ayarlar → Bildirim Ayarları)
+  const notifOff = ((await companySettings(companyId)).notifOff) || {};
   // Yeni talep → patronlar + yetkili yöneticiler (istemcinin trayNotifs kaydıyla aynı anahtar: tek bildirim)
   if (!before && after.status === "pending" && (after.type === "hour" || after.type === "adv" || after.type === "leave")) {
+    if (notifOff.patronRequests === true) return;
     const users = await companyUsers(companyId);
     const mgrKey = after.type === "adv" ? "advances" : "requests";
     const recipients = mergeRecipients(
@@ -393,6 +396,7 @@ exports.onRequestWritePush = onDocumentWritten("requests/{requestId}", async (ev
 
   // Yardıma geldim: onay gerekmez, patrona bilgi
   if (!before && after.type === "help_visit") {
+    if (notifOff.patronRequests === true) return;
     const users = await companyUsers(companyId);
     const recipients = mergeRecipients(
       await collectPatronRecipients(companyId, users),
@@ -435,6 +439,7 @@ exports.onRequestWritePush = onDocumentWritten("requests/{requestId}", async (ev
     (after.status === "approved" || after.status === "rejected") &&
     after.type !== "overtime"
   ) {
+    if (notifOff.workerRequests === true) return;
     const u = await getUser(after.userId);
     const approved = after.status === "approved";
     const verdict = approved ? "onaylandı" : "reddedildi";
@@ -508,7 +513,7 @@ exports.onUserTokenWrite = onDocumentWritten("users/{uid}", async (event) => {
 
 // ── Vardiya bitişi / fazla mesai ──
 // İstemci girişte vardiyaya planEndAt (ms) yazar. Açık vardiya varsa shiftWatch/{uid} tutulur.
-const OT_REMIND_AFTER_MIN = 2;     // vardiya bitişinden sonra personele hatırlatma
+const OT_REMIND_AFTER_MIN = 2;     // vardiya bitişinden sonra personele hatırlatma (varsayılan; settings.shiftEndRemindMin)
 const OT_ASK_AFTER_MIN_DEF = 15;   // hatırlatmadan sonra patrona soru
 const OT_AUTO_OUT_AFTER_MIN_DEF = 60; // patron yanıtlamazsa otomatik çıkış
 
@@ -602,7 +607,8 @@ async function resolveOvertimeDecision(requestId, req) {
 
 exports.shiftEndWatch = onSchedule({ schedule: "every 5 minutes", timeZone: "Europe/Istanbul", retryCount: 0 }, async () => {
   const now = Date.now();
-  const qs = await db().collection("shiftWatch").where("planEndAt", "<=", now - OT_REMIND_AFTER_MIN * 60000).get();
+  // 1.1.43: hatırlatma süresi şirkete göre (en az 1 dk) → sorgu 1 dk ile, ayrıntı aşağıda
+  const qs = await db().collection("shiftWatch").where("planEndAt", "<=", now - 60000).get();
   for (const doc of qs.docs) {
     const w = doc.data() || {};
     try {
@@ -612,6 +618,11 @@ exports.shiftEndWatch = onSchedule({ schedule: "every 5 minutes", timeZone: "Eur
       if (settings.overtimeWatchOff === true) continue;
       const askAfter = Number(settings.overtimeAskAfterMin) > 0 ? Number(settings.overtimeAskAfterMin) : OT_ASK_AFTER_MIN_DEF;
       const autoAfter = Number(settings.overtimeAutoOutMin) > 0 ? Number(settings.overtimeAutoOutMin) : OT_AUTO_OUT_AFTER_MIN_DEF;
+      const remindAfter = Number(settings.shiftEndRemindMin) > 0 ? Math.min(120, Number(settings.shiftEndRemindMin)) : OT_REMIND_AFTER_MIN;
+      const remindOff = settings.shiftEndRemindOff === true;
+      const askOff = settings.overtimeAskOff === true;
+      const autoOff = settings.overtimeAutoOutOff === true;
+      if (!w.stage && now < Number(w.planEndAt || 0) + remindAfter * 60000) continue;
       // Vardiya hâlâ açık mı? (records doğrulaması)
       const rsnap = await db().doc(`records/${uid}`).get();
       const open = rsnap.exists ? findOpenShift(rsnap.data().data_ || {}) : null;
@@ -625,13 +636,30 @@ exports.shiftEndWatch = onSchedule({ schedule: "every 5 minutes", timeZone: "Eur
       const shiftLbl = w.shiftName ? `${w.shiftName} (${w.planEnd})` : w.planEnd;
 
       if (!w.stage) {
-        await notifyUser(uid, {
+        if (!remindOff) await notifyUser(uid, {
           title: "Vardiyan bitti",
           body: `Sayın ${name}, ${shiftLbl} vardiyan sona erdi. Çıkış yapmayı unutma.`,
           tag: `ct-myshift-end-${uid}-${w.dateKey}`,
           data: { ct: "shift_end_reminder", dateKey: w.dateKey },
         }, `otrem-${doc.id}-${w.key}`);
         await doc.ref.set({ stage: 1, remindedAt: now }, { merge: true });
+        continue;
+      }
+      if (w.stage === 1 && askOff) {
+        // Soru kapalı: otomatik çıkış açıksa (hatırlatma + otomatik çıkış süresi) sonunda çıkış yap; değilse izlemeyi bitir
+        if (autoOff) { await doc.ref.set({ stage: 9, decidedAt: FV().serverTimestamp() }, { merge: true }); continue; }
+        if (now >= Number(w.remindedAt || now) + autoAfter * 60000) {
+          const done = await autoClockOut(uid, w.dateKey, Number(w.idx), w.start, w.planEnd, "no_answer");
+          await doc.ref.set({ stage: 10, timeoutAt: now }, { merge: true });
+          if (done) {
+            await notifyUser(uid, {
+              title: "Otomatik çıkış",
+              body: `Çıkış yapılmadığı için çıkışın ${w.planEnd} olarak otomatik yapıldı.`,
+              tag: `ct-myshift-auto-${uid}-${w.dateKey}`,
+              data: { ct: "shift_end_reminder", dateKey: w.dateKey },
+            }, `otauto-${doc.id}-${w.key}`);
+          }
+        }
         continue;
       }
       if (w.stage === 1 && now >= Number(w.remindedAt || now) + askAfter * 60000) {
@@ -653,7 +681,7 @@ exports.shiftEndWatch = onSchedule({ schedule: "every 5 minutes", timeZone: "Eur
             planEndAt: w.planEndAt,
             shiftName: w.shiftName || "",
             note: `${shiftLbl} bitti, çıkış yapılmadı`,
-            autoOutAt: now + autoAfter * 60000,
+            autoOutAt: autoOff ? null : now + autoAfter * 60000,
             createdAt: new Date().toISOString(),
             bySystem: true,
           });
@@ -665,14 +693,14 @@ exports.shiftEndWatch = onSchedule({ schedule: "every 5 minutes", timeZone: "Eur
         );
         await notifyRecipients(recipients, {
           title: "Fazla mesai onayı",
-          body: `${name} vardiyası ${w.planEnd} saatinde bitti ama çıkış yapmadı. Personelin fazla mesai yapmasına izin verilsin mi? (${autoAfter} dk içinde yanıt yoksa çıkışı otomatik yapılır)`,
+          body: `${name} vardiyası ${w.planEnd} saatinde bitti ama çıkış yapmadı. Personelin fazla mesai yapmasına izin verilsin mi?` + (autoOff ? "" : ` (${autoAfter} dk içinde yanıt yoksa çıkışı otomatik yapılır)`),
           tag: "ct-req-" + rid,
           data: { ct: "request_new", requestId: rid, companyId: worker.companyId, userId: uid, reqType: "overtime" },
         }, "ct-req-" + rid);
         await doc.ref.set({ stage: 2, askedAt: now, otRequestId: rid }, { merge: true });
         continue;
       }
-      if (w.stage === 2 && now >= Number(w.askedAt || now) + autoAfter * 60000) {
+      if (w.stage === 2 && !autoOff && now >= Number(w.askedAt || now) + autoAfter * 60000) {
         const rref = db().doc(`requests/${w.otRequestId}`);
         const rs = await rref.get();
         if (rs.exists && rs.data().status === "pending") {

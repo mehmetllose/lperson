@@ -10157,6 +10157,14 @@
                 </div>
               </div>
             </div>
+            <!-- 1.1.43: Bildirim ayarları (patron) -->
+            <div class="card" id="notif-settings-card">
+              <div class="card-title">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                Bildirim Ayarları
+              </div>
+              <div id="notif-settings-body"></div>
+            </div>
             <div class="card">
               <div class="card-title">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -10322,7 +10330,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.42"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.43"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -15932,6 +15940,7 @@ service cloud.firestore {
         if (!p?.userId || !p.title || !p.body) { result.skipped++; continue; }
         const u = (DB.users || []).find(x => x.id === p.userId);
         if (u && !workerNotificationAllowed(u, p.kind)) { result.skipped++; continue; }
+        if (!companyNotifAllowed(u, p.kind)) { result.skipped++; continue; }
         const entry = {
           id: String(p.id || p.tag || ("n-" + Date.now())),
           title: p.title,
@@ -20728,7 +20737,7 @@ service cloud.firestore {
       const rec = normalizeRec(getUserRecords(w.id)[today]);
       const open = findOpenShiftForUser(w.id);
       const tpl = getEffectiveShiftTemplate(today, w.id);
-      const limits = (typeof getPerfLimits === "function" ? getPerfLimits() : { late: 10 }) || { late: 10 };
+      const limits = (typeof getPerfLimits === "function" ? getPerfLimits(w.id) : { late: 10 }) || { late: 10 };
       const first = (rec.shifts || []).find(s => s.start);
       const lateMin = tpl && tpl.startTime && first ? Math.round(perfClockDeltaMin(String(tpl.startTime), first.start) || 0) : 0;
       const hl = (typeof hourlyLeavesFor === "function" ? hourlyLeavesFor(w.id, today) : []) || [];
@@ -21130,7 +21139,7 @@ service cloud.firestore {
       const staff = annRecipients();
       const read = staff.filter(u => u.annRead && u.annRead[id]).sort((x, y) => String(x.annRead[id]).localeCompare(String(y.annRead[id])));
       const unread = staff.filter(u => !(u.annRead && u.annRead[id]));
-      const row = (u, sub) => `<div class="ann-rc-row"><div class="lv-av${lpAvCls(u)}" style="background:${(u.color || userAvatar(u.name || "P"))}22;color:${u.color || userAvatar(u.name || "P")}">${escHtml(String(u.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase())}</div><div style="flex:1;min-width:0;"><b>${escHtml(u.name || "")}</b><small>${sub}</small></div></div>`;
+      const row = (u, sub) => `<div class="ann-rc-row"><div class="ann-rc-av${lpAvCls(u)}" style="background:${(u.color || userAvatar(u.name || "P"))}22;color:${u.color || userAvatar(u.name || "P")}">${escHtml(String(u.name || "P").split(" ").filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase())}</div><div style="flex:1;min-width:0;"><b>${escHtml(u.name || "")}</b><small>${sub}</small></div></div>`;
       openModal("Okundu bilgisi", `<div class="ann-rc-h">✅ Okuyanlar (${read.length})</div>${read.map(u => row(u, escHtml(annWhen(u.annRead[id])))).join("") || '<div class="ann-empty">Henüz kimse okumadı.</div>'}
         <div class="ann-rc-h" style="margin-top:14px;">⏳ Okumayanlar (${unread.length})</div>${unread.map(u => row(u, "Okumadı")).join("") || '<div class="ann-empty">Herkes okudu 🎉</div>'}`, () => true);
       try { const ft = document.querySelector("#modal-container .modal-footer"); if (ft) { ft.querySelector(".btn-secondary")?.remove(); const b = ft.querySelector(".btn-primary"); if (b) b.textContent = "Tamam"; } } catch (e) {}
@@ -27085,8 +27094,8 @@ service cloud.firestore {
       saveUserRecords(worker.id);
     }
 
-    function dayRowPill(txt, bg, col, extra) {
-      return `<span class="day-row-pill${extra ? " " + extra : ""}" style="background:${bg};color:${col};">${escHtml(txt)}</span>`;
+    function dayRowPill(txt, bg, col, extra, ic) {
+      return `<span class="day-row-pill${extra ? " " + extra : ""}"${ic ? ` data-ic="${escHtml(ic)}"` : ""} style="background:${bg};color:${col};--pc:${col};">${escHtml(txt)}</span>`;
     }
 
     function formatShiftTimesHtml(shifts) {
@@ -27104,16 +27113,61 @@ service cloud.firestore {
     function dayStatusPillHtml(dayStatus) {
       if (!dayStatus) return "";
       const mod = { overtime: "--ot", short: "--short", missing: "--missing", open: "--open" }[dayStatus.status] || "";
-      const cls = mod ? `day-status-pill day-status-pill${mod}` : "day-status-pill";
+      let cls = mod ? `day-status-pill day-status-pill${mod}` : "day-status-pill";
+      // 1.1.43: durum yazısı biçimi (simge / uzun-kısa / yalnız süre / gizle) + özel durum rengi
+      const f = monthStatusFmt();
+      if (f.text === "none") return "";
+      const narrow = typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches;
+      const mode = f.text === "auto" ? (narrow ? "short" : "long") : f.text;
+      const st = dayStatus.status;
       let label = dayStatus.label;
-      if (typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches) {
-        if (dayStatus.status === "overtime" && dayStatus.overtimeH != null) {
-          label = `FM ${fmtHm(dayStatus.overtimeH, { plus: true })}`;
-        } else if (dayStatus.status === "short" && dayStatus.missingH != null) {
-          label = `Eksik ${fmtHm(dayStatus.missingH)}`;
-        }
+      if (mode === "short" || mode === "time") {
+        if (st === "overtime" && dayStatus.overtimeH != null) label = (mode === "short" ? "FM " : "") + fmtHm(dayStatus.overtimeH, { plus: true });
+        else if (st === "short" && dayStatus.missingH != null) label = (mode === "short" ? "Eksik " : "−") + fmtHm(dayStatus.missingH);
+        else if (st === "open") label = "Devam";
       }
-      return `<span class="${cls}">${dayStatus.icon} ${escHtml(label)}</span>`;
+      const ic = f.icon ? (f.icons[st] || dayStatus.icon || "") : "";
+      const col = monthStatusColor(st);
+      let style = "";
+      if (col) { cls += " st-custom"; style = ` style="--st-c:${col};"`; }
+      return `<span class="${cls}"${style}>${ic ? `<i class="st-ic">${escHtml(ic)}</i>` : ""}${label ? `<span class="st-tx">${escHtml(label)}</span>` : ""}</span>`;
+    }
+    const LP_STATUS_ICON_DEFAULTS = { overtime: "🔥", short: "⏳", missing: "⚠️", open: "●" };
+    const LP_STATUS_ICON_CHOICES = ["🔥", "⏳", "⚠️", "●", "⬆", "⬇", "❗", "⏱", "⭐", "✚", "−", "•"];
+    const LP_STATUS_TEXT_MODES = [{ id: "auto", name: "Otomatik", d: "Geniş ekranda uzun, telefonda kısa" }, { id: "long", name: "Uzun", d: "Fazla Mesai +4s" }, { id: "short", name: "Kısa", d: "FM +4s" }, { id: "time", name: "Yalnız süre", d: "+4s" }, { id: "none", name: "Gizle", d: "Durum yazısı yok" }];
+    function monthStatusFmt() {
+      const p = lpRowPersonal(), s = getSettings() || {}, so = (s.monthStatusFmt && typeof s.monthStatusFmt === "object") ? s.monthStatusFmt : {};
+      const okT = v => LP_STATUS_TEXT_MODES.some(x => x.id === v);
+      const text = okT(p.stText) ? p.stText : okT(so.text) ? so.text : "auto";
+      const icon = typeof p.stIcon === "boolean" ? p.stIcon : so.icon !== false;
+      const icons = { ...LP_STATUS_ICON_DEFAULTS };
+      Object.keys(icons).forEach(k => {
+        const v = (p.stIcons && p.stIcons[k]) || (so.icons && so.icons[k]);
+        if (typeof v === "string" && LP_STATUS_ICON_CHOICES.includes(v)) icons[k] = v;
+      });
+      return { text, icon, icons };
+    }
+    /** Yalnız açıkça seçilmiş (şirket ya da kişisel) durum rengi; yoksa "" → klasik pill renkleri */
+    function monthStatusColor(st) {
+      try {
+        const c = getCompany(); const s = (c && c.settings && c.settings.monthLineColors) || {};
+        const p = lpRowPersonal().colors || {};
+        const v = p[st] || s[st] || "";
+        return /^#[0-9a-fA-F]{6}$/.test(v) ? v : "";
+      } catch (e) { return ""; }
+    }
+    function monthMidStyle() {
+      const ok = v => MONTH_TAG_STYLES.some(x => x.id === v);
+      const p = lpRowPersonal().midStyle, s = (getSettings() || {}).monthMidStyle;
+      return ok(p) ? p : ok(s) ? s : monthTagStyle();
+    }
+    function monthMidIconsOn() {
+      const p = lpRowPersonal().midIcons; if (typeof p === "boolean") return p;
+      return (getSettings() || {}).monthMidIcons === true;
+    }
+    function monthMidMono() {
+      const p = lpRowPersonal().midColor; if (p === "own" || p === "mono") return p === "mono";
+      return (getSettings() || {}).monthMidColor === "mono";
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -27158,11 +27212,30 @@ service cloud.firestore {
       const personal = currentUser?.role === "calisan";
       const tagCur = monthTagStyle(), midOn = monthMidLabelsOn();
       const tagBtns = MONTH_TAG_STYLES.map(s => `<button type="button" class="anim-opt mts-opt${s.id === tagCur ? " on" : ""}" onclick="setMonthRowOpt('tag','${s.id}')"><i class="mts-prev mts-${s.id}"><span>FM +1s</span></i><b>${s.name}</b></button>`).join("");
-      const tagSec = `<div class="mrs-lbl">Etiket stili (ücret, saat, durum)</div><div class="anim-opts mrs-opts mts-opts">${tagBtns}</div>
-        <div class="mrs-lbl">Satır ortasındaki etiketler (Haftalık izin, Özel vardiya…)</div><div class="anim-opts mrs-opts mrs-opts2">
+      // 1.1.43: durum yazıları ve orta etiketler ayrı ayrı özelleştirilir
+      const stf = monthStatusFmt(), midSt = monthMidStyle(), midIc = monthMidIconsOn(), midMono = monthMidMono();
+      const stModeBtns = LP_STATUS_TEXT_MODES.map(m => `<button type="button" class="anim-opt${m.id === stf.text ? " on" : ""}" onclick="setMonthRowOpt('stText','${m.id}')"><b>${m.name}</b><span>${m.d}</span></button>`).join("");
+      const stNames = { overtime: "Fazla mesai", short: "Eksik saat", missing: "Eksik kayıt", open: "Devam ediyor" };
+      const icoSel = Object.keys(stNames).map(k => `<label class="st-ic-row"><span>${stNames[k]}</span><select onchange="setMonthRowOpt('stIconFor','${k}:'+this.value)">${LP_STATUS_ICON_CHOICES.map(ic => `<option value="${escHtml(ic)}"${ic === stf.icons[k] ? " selected" : ""}>${escHtml(ic)}</option>`).join("")}</select></label>`).join("");
+      const midBtns = MONTH_TAG_STYLES.map(s => `<button type="button" class="anim-opt mts-opt${s.id === midSt ? " on" : ""}" onclick="setMonthRowOpt('midStyle','${s.id}')"><i class="mts-prev mts-${s.id} mts-mid"><span>Haftalık İzin</span></i><b>${s.name}</b></button>`).join("");
+      const tagSec = `<div class="mrs-lbl">Durum etiketi stili (Fazla mesai, Eksik…)</div><div class="anim-opts mrs-opts mts-opts">${tagBtns}</div>
+        <div class="mrs-lbl">Durum yazısı</div><div class="anim-opts mrs-opts mrs-opts-st">${stModeBtns}</div>
+        <div class="mrs-lbl">Durum simgesi</div><div class="anim-opts mrs-opts mrs-opts2">
+          <button type="button" class="anim-opt${stf.icon ? " on" : ""}" onclick="setMonthRowOpt('stIcon',true)"><b>GÖSTER</b><span>🔥 Fazla Mesai</span></button>
+          <button type="button" class="anim-opt${!stf.icon ? " on" : ""}" onclick="setMonthRowOpt('stIcon',false)"><b>GİZLE</b><span>Yalnız yazı</span></button>
+        </div>${stf.icon ? `<div class="st-ic-grid">${icoSel}</div>` : ""}
+        <div class="mrs-lbl">Satır ortasındaki etiketler (İzin, Haftalık izin, Özel vardiya…)</div><div class="anim-opts mrs-opts mrs-opts2">
           <button type="button" class="anim-opt${midOn ? " on" : ""}" onclick="setMonthRowOpt('mid',true)"><b>GÖSTER</b><span>Etiketler görünür</span></button>
           <button type="button" class="anim-opt${!midOn ? " on" : ""}" onclick="setMonthRowOpt('mid',false)"><b>GİZLE</b><span>Daha sade satırlar</span></button>
-        </div>`;
+        </div>${midOn ? `<div class="mrs-lbl">Orta etiket stili</div><div class="anim-opts mrs-opts mts-opts">${midBtns}</div>
+        <div class="anim-opts mrs-opts mrs-opts2" style="margin-top:8px;">
+          <button type="button" class="anim-opt${!midMono ? " on" : ""}" onclick="setMonthRowOpt('midColor','own')"><b>KENDİ RENGİ</b><span>İzin türü rengi</span></button>
+          <button type="button" class="anim-opt${midMono ? " on" : ""}" onclick="setMonthRowOpt('midColor','mono')"><b>TEK RENK</b><span>Sade gri</span></button>
+        </div>
+        <div class="anim-opts mrs-opts mrs-opts2" style="margin-top:8px;">
+          <button type="button" class="anim-opt${midIc ? " on" : ""}" onclick="setMonthRowOpt('midIcons',true)"><b>SİMGELİ</b><span>🏖 Haftalık İzin</span></button>
+          <button type="button" class="anim-opt${!midIc ? " on" : ""}" onclick="setMonthRowOpt('midIcons',false)"><b>SİMGESİZ</b><span>Haftalık İzin</span></button>
+        </div>` : ""}`;
       const mc = monthLineColors();
       const rows = [["normal", "Normal gün", "Plan kadar çalışılan gün"], ["overtime", "Fazla mesai", "Plandan fazla çalışılan gün"], ["short", "Eksik saat", "Plandan az çalışılan gün"], ["missing", "Eksik kayıt", "Vardiya var ama giriş yok"], ["weeklyOff", "Hafta tatili", ""]];
       const mrsCur = monthRowStyle(), mtcOn = monthTextColorOn();
@@ -27189,8 +27262,14 @@ service cloud.firestore {
     }
     function setMonthRowOpt(kind, v) {
       if (currentUser?.role === "calisan") {
-        const key = { style: "style", text: "textColor", tag: "tagStyle", mid: "midLabels" }[kind];
-        if (key) lpRowPersonalSet({ [key]: kind === "text" || kind === "mid" ? !!v : String(v) });
+        if (kind === "stIconFor") {
+          const [k, ic] = String(v).split(":");
+          lpRowPersonalSet({ stIcons: { ...(lpRowPersonal().stIcons || {}), [k]: ic } });
+          lpAfterRowPrefChange(); return;
+        }
+        const key = { style: "style", text: "textColor", tag: "tagStyle", mid: "midLabels", midStyle: "midStyle", midIcons: "midIcons", midColor: "midColor", stText: "stText", stIcon: "stIcon" }[kind];
+        const isBool = ["text", "mid", "midIcons", "stIcon"].includes(kind);
+        if (key) lpRowPersonalSet({ [key]: isBool ? !!v : String(v) });
         lpAfterRowPrefChange(); return;
       }
       if (currentUser?.role !== "patron") { showToast("Yalnızca patron değiştirebilir", "warn"); return; }
@@ -27200,6 +27279,16 @@ service cloud.firestore {
       else if (kind === "text") comp.settings.monthTextColor = !!v;
       else if (kind === "tag") comp.settings.monthTagStyle = String(v);
       else if (kind === "mid") comp.settings.monthMidLabels = !!v;
+      else if (kind === "midStyle") comp.settings.monthMidStyle = String(v);
+      else if (kind === "midIcons") comp.settings.monthMidIcons = !!v;
+      else if (kind === "midColor") comp.settings.monthMidColor = v === "mono" ? "mono" : "own";
+      else if (kind === "stText" || kind === "stIcon" || kind === "stIconFor") {
+        const f = { ...((comp.settings.monthStatusFmt && typeof comp.settings.monthStatusFmt === "object") ? comp.settings.monthStatusFmt : {}) };
+        if (kind === "stText") f.text = String(v);
+        else if (kind === "stIcon") f.icon = !!v;
+        else { const [k, ic] = String(v).split(":"); f.icons = { ...(f.icons || {}), [k]: ic }; }
+        comp.settings.monthStatusFmt = f;
+      }
       saveSettings();
       lpAfterRowPrefChange();
     }
@@ -27216,6 +27305,10 @@ service cloud.firestore {
         el.classList.add("lp-rows");
         el.classList.toggle("mtc", monthTextColorOn());
         el.classList.toggle("no-mid", !monthMidLabelsOn());
+        el.dataset.mtag = monthMidStyle();
+        el.dataset.stx = monthStatusFmt().text;
+        el.classList.toggle("mid-ic", monthMidIconsOn());
+        el.classList.toggle("mid-mono", monthMidMono());
       });
     }
     function setMonthLineColor(k, v) {
@@ -27301,24 +27394,25 @@ service cloud.firestore {
       const leavePayEarnUi = lt ? roundMoney(payInfo.leaveAllowanceEarn || 0) : 0;
       const dayTags = [];
       if (lt) {
-        dayTags.push(dayRowPill(lt.label, (lt.color || "#f472b6") + "22", lt.color || "#f472b6"));
+        dayTags.push(dayRowPill(lt.label, (lt.color || "#f472b6") + "22", lt.color || "#f472b6", "", lt.icon || "🌴"));
         if (leavePayEarnUi > 0) {
-          dayTags.push(`<span class="day-row-pill dr-mid earn-mask-touch" style="background:#EDE9FE;color:#6D28D9;" onclick="event.stopPropagation()" ondblclick="toggleEarnMask(event)" title="Çift tıkla: gizle">+İzin ${fmtEarnUi(leavePayEarnUi, cur)}</span>`);
+          dayTags.push(`<span class="day-row-pill dr-mid earn-mask-touch" data-ic="💰" style="background:#EDE9FE;color:#6D28D9;--pc:#6D28D9;" onclick="event.stopPropagation()" ondblclick="toggleEarnMask(event)" title="Çift tıkla: gizle">+İzin ${fmtEarnUi(leavePayEarnUi, cur)}</span>`);
         }
       } else if (isWeeklyOff) {
-        dayTags.push(dayRowPill("Haftalık İzin", "#FEF3C7", "#d97706", "dr-mid"));
+        dayTags.push(dayRowPill("Haftalık İzin", "#FEF3C7", "#d97706", "dr-mid", "🏖"));
         if (tatilEarnUi > 0) {
-          dayTags.push(`<span class="day-row-pill dr-mid earn-mask-touch" style="background:#CCFBF1;color:#0F766E;" onclick="event.stopPropagation()" ondblclick="toggleEarnMask(event)" title="Çift tıkla: gizle">+Tatil ${fmtEarnUi(tatilEarnUi, cur)}</span>`);
+          dayTags.push(`<span class="day-row-pill dr-mid earn-mask-touch" data-ic="💰" style="background:#CCFBF1;color:#0F766E;--pc:#0F766E;" onclick="event.stopPropagation()" ondblclick="toggleEarnMask(event)" title="Çift tıkla: gizle">+Tatil ${fmtEarnUi(tatilEarnUi, cur)}</span>`);
         }
       }
-      if (hasSpecialPlan) dayTags.push(dayRowPill("Özel Vardiya", "#EDE9FE", "#7C3AED", "dr-mid"));
+      if (hasSpecialPlan) dayTags.push(dayRowPill("Özel Vardiya", "#EDE9FE", "#7C3AED", "dr-mid", "⭐"));
 
       let contentHtml = "";
       if (filledShifts.length) {
         contentHtml += formatShiftTimesHtml(filledShifts);
         if (rec.note) contentHtml += `<span style="font-size:9px;color:var(--text3);margin-left:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px;display:inline-block;vertical-align:middle;">${escHtml(rec.note)}</span>`;
       } else if (dayStatus && dayStatus.status === "missing") {
-        contentHtml += `<span style="font-size:11px;color:#ff7070;font-weight:700;">⚠ Eksik Kayıt</span>`;
+        { const mcol = monthStatusColor("missing"), mf = monthStatusFmt();
+          contentHtml += `<span class="dr-missing-tx" style="font-size:11px;color:${mcol || "#ff7070"};font-weight:700;">${mf.icon ? escHtml(mf.icons.missing) + " " : ""}Eksik Kayıt</span>`; }
       } else if (!isWeeklyOff && !lt) {
         contentHtml += `<span style="font-size:11px;color:var(--text3);font-style:italic;">Kayıt yok</span>`;
       }
@@ -27329,20 +27423,16 @@ service cloud.firestore {
         ? `<div class="day-tags">${dayTags.join("")}</div>`
         : `<div class="day-tags day-tags--empty" aria-hidden="true"></div>`;
 
+      // 1.1.43: sağ taraf hizalı sütunlar — saat | ücret | durum (ince dikey çizgilerle)
       let rightHtml = "";
-      if (hours > 0) {
-        const earnVal = fmtEarnUi(roundMoney(payInfo.totalEarn), cur);
-        rightHtml = `<div class="day-right-stats day-right-row">
-          <span class="day-hours" style="color:${hasOpen ? "var(--accent)" : "var(--text)"};">${fmtH(hours)}</span>
-          <span class="day-earn earn-mask-touch" onclick="event.stopPropagation()" ondblclick="toggleEarnMask(event)" title="Çift tıkla: gizle">${earnVal}</span>
-        </div>${statusPill}`;
-      } else if (lt && payInfo.totalEarn > 0 && hours <= 0) {
-        const earnVal = fmtEarnUi(roundMoney(payInfo.totalEarn), cur);
-        rightHtml = `<div class="day-right-stats day-right-row">
-          <span class="day-earn earn-mask-touch" onclick="event.stopPropagation()" ondblclick="toggleEarnMask(event)" title="Çift tıkla: gizle">${earnVal}</span>
-        </div>${statusPill}`;
-      } else if (statusPill) {
-        rightHtml = statusPill;
+      const showEarn = hours > 0 || (lt && payInfo.totalEarn > 0);
+      if (hours > 0 || showEarn || statusPill) {
+        const earnVal = showEarn ? fmtEarnUi(roundMoney(payInfo.totalEarn), cur) : "";
+        rightHtml = `<div class="drc-grid${statusPill ? "" : " no-st"}">
+          <span class="drc drc-h">${hours > 0 ? `<span class="day-hours" style="color:${hasOpen ? "var(--accent)" : "var(--text)"};">${fmtH(hours)}</span>` : ""}</span>
+          <span class="drc drc-e">${showEarn ? `<span class="day-earn earn-mask-touch" onclick="event.stopPropagation()" ondblclick="toggleEarnMask(event)" title="Çift tıkla: gizle">${earnVal}</span>` : ""}</span>
+          <span class="drc drc-s">${statusPill}</span>
+        </div>`;
       } else if (!dayTags.length) {
         rightHtml = `<div style="width:6px;height:6px;border-radius:50%;background:var(--bg4);"></div>`;
       }
@@ -29148,8 +29238,27 @@ service cloud.firestore {
       renderAnalyticsPage();
     }
 
-    function getPerfLimits() {
-      const s = getSettings();
+    /* 1.1.43: personele özel puan kuralları — settings.perfUserRules[uid] = { perfLateLimitMin: …, … } (yalnız farklı olan alanlar). Yoksa şirket kuralları. */
+    const PERF_RULE_FIELDS = [
+      ["perfLateLimitMin", "perf-late-limit"], ["perfEarlyLimitMin", "perf-early-limit"], ["perfLateBase", "perf-late-base"], ["perfLateStepMin", "perf-late-step"],
+      ["perfLateCap", "perf-late-cap"], ["perfEarlyCap", "perf-early-cap"], ["perfMissFloor", "perf-miss-floor"], ["perfShortHeavyHours", "perf-short-hours"],
+      ["perfShortLight", "perf-short-light"], ["perfShortHeavy", "perf-short-heavy"], ["perfOpenCost", "perf-open-cost"], ["perfTaskCost", "perf-task-cost"],
+      ["perfWeekTaskCost", "perf-week-cost"], ["perfRequestLimit", "perf-request-limit"], ["perfReqExtraCost", "perf-req-cost"],
+      ["perfOtRecoverMin", "perf-ot-recover-min"], ["perfOtPerHour", "perf-ot-per-hour"], ["perfOtCap", "perf-ot-cap"],
+    ];
+    function perfUserRuleOverride(uid) {
+      if (!uid) return null;
+      const m = (getSettings() || {}).perfUserRules;
+      const o = m && typeof m === "object" ? m[uid] : null;
+      if (!o || typeof o !== "object") return null;
+      const out = {};
+      PERF_RULE_FIELDS.forEach(([k]) => { if (o[k] != null && Number.isFinite(Number(o[k]))) out[k] = Number(o[k]); });
+      return Object.keys(out).length ? out : null;
+    }
+    let perfRulesUid = "";
+    function getPerfLimits(uid) {
+      const ov = perfUserRuleOverride(uid);
+      const s = ov ? { ...getSettings(), ...ov } : getSettings();
       const read = (v, fallback, max, min = 0) => {
         const n = Math.round(Number(v));
         if (!Number.isFinite(n)) return fallback;
@@ -29353,7 +29462,7 @@ service cloud.firestore {
     function collectWorkerPerformance(w, year, month) {
       const today = todayKey();
       const records = getUserRecords(w.id);
-      const limits = getPerfLimits();
+      const limits = getPerfLimits(w.id);
       const late = [], soft = [], missed = [], early = [], excused = [];
       const short = [], openShifts = [], overtime = [];
       let arrived = 0, beforePlan = 0, leaveDays = 0;
@@ -29674,6 +29783,7 @@ service cloud.firestore {
     }
     async function savePerfLimits() {
       if (!canEditPerformance()) return;
+      if (perfRulesUid) return savePerfUserRules(perfRulesUid);
       const read = (id, fallback, max, min = 0) => {
         const n = Math.round(Number(document.getElementById(id)?.value));
         if (!Number.isFinite(n)) return fallback;
@@ -29732,6 +29842,50 @@ service cloud.firestore {
       renderAnalyticsPage();
       showToast("Puan kuralları kaydedildi");
     }
+    function perfReadRuleInputs() {
+      const lim = { perfLateLimitMin: [15, 180, 0], perfEarlyLimitMin: [15, 180, 0], perfRequestLimit: [2, 30, 0], perfMissFloor: [6, 40, 1], perfLateCap: [8, 30, 0], perfEarlyCap: [6, 30, 0], perfLateBase: [2, 15, 0], perfLateStepMin: [15, 120, 5], perfShortLight: [3, 30, 0], perfShortHeavy: [5, 40, 0], perfOpenCost: [4, 30, 0], perfTaskCost: [4, 30, 0], perfWeekTaskCost: [3, 30, 0], perfReqExtraCost: [4, 30, 0], perfOtCap: [6, 20, 0], perfOtRecoverMin: [30, 240, 0] };
+      const dec = { perfShortHeavyHours: [1.5, 12, 0.2], perfOtPerHour: [1, 10, 0] };
+      const out = {};
+      PERF_RULE_FIELDS.forEach(([k, id]) => {
+        const raw = Number(document.getElementById(id)?.value);
+        if (dec[k]) { const [f, mx, mn] = dec[k]; out[k] = Number.isFinite(raw) ? Math.max(mn, Math.min(mx, Math.round(raw * 10) / 10)) : f; }
+        else { const [f, mx, mn] = lim[k]; const n = Math.round(raw); out[k] = Number.isFinite(n) ? Math.max(mn, Math.min(mx, n)) : f; }
+      });
+      out.perfShortHeavy = Math.max(out.perfShortLight, out.perfShortHeavy);
+      return out;
+    }
+    /** Personele özel: yalnız şirket kuralından farklı alanlar saklanır (şirket kuralı değişince diğerleri onu izler) */
+    async function savePerfUserRules(uid) {
+      if (!canEditPerformance() || !uid) return;
+      const vals = perfReadRuleInputs();
+      const base = getPerfLimits();
+      const baseMap = { perfLateLimitMin: base.late, perfEarlyLimitMin: base.early, perfRequestLimit: base.requests, perfMissFloor: base.missFloor, perfLateCap: base.lateCap, perfEarlyCap: base.earlyCap, perfLateBase: base.lateBase, perfLateStepMin: base.lateStep, perfShortLight: base.shortLight, perfShortHeavy: base.shortHeavy, perfShortHeavyHours: base.shortHours, perfOpenCost: base.openCost, perfTaskCost: base.taskCost, perfWeekTaskCost: base.weekCost, perfReqExtraCost: base.reqCost, perfOtCap: base.otCap, perfOtRecoverMin: base.otRecoverMin, perfOtPerHour: base.otPerHour };
+      const diff = {};
+      Object.keys(vals).forEach(k => { if (Number(vals[k]) !== Number(baseMap[k])) diff[k] = vals[k]; });
+      const s = getSettings();
+      const map = { ...((s.perfUserRules && typeof s.perfUserRules === "object") ? s.perfUserRules : {}) };
+      if (Object.keys(diff).length) map[uid] = diff; else delete map[uid];
+      s.perfUserRules = map;
+      perfRulesOpen = true;
+      await saveSettings();
+      // merge yazımı silinen kişiyi sunucuda bırakmasın
+      try { if (!map[uid] && _fbReady && getCompany()?.id) await _firestore.collection("companies").doc(getCompany().id).update({ ["settings.perfUserRules." + uid]: firebase.firestore.FieldValue.delete() }); } catch (e) {}
+      renderAnalyticsPage();
+      const nm = (DB.users || []).find(u => u.id === uid)?.name || "Personel";
+      showToast(Object.keys(diff).length ? `${nm} için özel kurallar kaydedildi` : `${nm} şirket kurallarını kullanıyor`);
+    }
+    async function resetPerfUserRules(uid) {
+      if (!canEditPerformance() || !uid) return;
+      const s = getSettings();
+      const map = { ...((s.perfUserRules && typeof s.perfUserRules === "object") ? s.perfUserRules : {}) };
+      delete map[uid];
+      s.perfUserRules = map;
+      await saveSettings();
+      try { if (_fbReady && getCompany()?.id) await _firestore.collection("companies").doc(getCompany().id).update({ ["settings.perfUserRules." + uid]: firebase.firestore.FieldValue.delete() }); } catch (e) {}
+      renderAnalyticsPage();
+      showToast("Şirket kurallarına dönüldü");
+    }
+    function setPerfRulesUid(uid) { perfRulesUid = uid || ""; perfRulesOpen = true; renderAnalyticsPage(); }
     function getHelpVisitPoints() {
       const n = Math.round(Number(getSettings().helpVisitPoints));
       return Number.isFinite(n) && n >= 1 ? Math.min(20, n) : PERF_HELP_PTS;
@@ -30152,7 +30306,7 @@ service cloud.firestore {
       return `<div class="pf-grades">${g.map((x, i) => `<span class="pf-grade-pill"><b>${escHtml(x.name)}</b> ${escHtml(perfGradeRangeText(g, i))}</span>`).join("")}</div>`;
     }
     function perfInfoPanelHtml() {
-      const L = getPerfLimits();
+      const L = getPerfLimits(currentUser?.role === "calisan" ? currentUser.id : undefined);
       const li = t => `<li>${t}</li>`;
       const critLi = c => `<li><b>${escHtml(c.label)}</b> (±)<br><span>${escHtml(c.desc || "")}</span></li>`;
       const yd = PERF_CRITS.find(x => x.id === "yardim");
@@ -30408,7 +30562,7 @@ service cloud.firestore {
         delta += n;
         reasons.push({ pts: n, text });
       };
-      const limits = row.limits || getPerfLimits();
+      const limits = row.limits || getPerfLimits(w?.id);
       const tpl = typeof getEffectiveShiftTemplate === "function" ? getEffectiveShiftTemplate(key, w.id) : null;
       const startPlan = tpl && tpl.startTime ? String(tpl.startTime) : "";
       const endPlan = tpl && tpl.endTime ? String(tpl.endTime) : "";
@@ -30551,7 +30705,10 @@ service cloud.firestore {
     function perfField(id, label, value, min, max, unit, step, desc) {
       return `<label class="perf-field pr-row"><span class="pr-txt"><b>${escHtml(label)}</b>${desc ? `<small>${escHtml(desc)}</small>` : ""}</span><span class="perf-field-in"><input id="${id}" type="number" min="${min}" max="${max}" step="${step || 1}" value="${value}"/><em>${escHtml(unit)}</em></span></label>`;
     }
-    function perfRulesPanel(limits) {
+    function perfRulesPanel(limitsIn) {
+      const staffList = (DB.users || []).filter(u => u.companyId === currentUser?.companyId && u.role === "calisan" && !u.terminatedAt);
+      if (perfRulesUid && !staffList.some(u => u.id === perfRulesUid)) perfRulesUid = "";
+      const limits = perfRulesUid ? getPerfLimits(perfRulesUid) : limitsIn;
       const fm = limits.otRecoverMin ? limits.otRecoverMin + " dk fazla mesai = 1 puan telafi" : "fazla mesai telafisi kapalı";
       const summary = [
         ["⏰", "Geç kalma", limits.late + " dk'ya kadar puan düşmez. Fazlası: " + limits.lateBase + " puan + her " + limits.lateStep + " dk için 1 puan (en çok " + limits.lateCap + ")."],
@@ -30564,9 +30721,18 @@ service cloud.firestore {
       const summaryHtml = `<div class="pr-intro">Her personelin aylık puanı <b>100</b> ile başlar. Aşağıdaki kurallar puanı düşürür ya da artırır; değerlendirme artı/eksileri de eklenir.</div>
         <div class="pr-sum">${summary.map(([ic, t, d]) => `<div class="pr-sum-row"><span class="pr-ic">${ic}</span><div><b>${escHtml(t)}</b><small>${escHtml(d)}</small></div></div>`).join("")}</div>`;
       if (!canEditPerformance() || !perfRulesOpen) return summaryHtml;
+      const ovMap = (getSettings() || {}).perfUserRules || {};
+      const hasOv = u => !!perfUserRuleOverride(u.id);
+      const ovCount = staffList.filter(hasOv).length;
+      const whoSel = `<div class="pr-who"><label><span>Kurallar kimin için?</span>
+          <select onchange="setPerfRulesUid(this.value)"><option value="">Şirket geneli (tüm personel)</option>${staffList.map(u => `<option value="${escHtml(u.id)}"${u.id === perfRulesUid ? " selected" : ""}>${escHtml(u.name || "Personel")}${hasOv(u) ? " · özel" : ""}</option>`).join("")}</select></label>
+          <small>${perfRulesUid ? (hasOv({ id: perfRulesUid }) ? "Bu personele özel kurallar var. Şirket kuralıyla aynı bırakılan alanlar şirket kuralını izler." : "Bu personel şu an şirket kurallarını kullanıyor. Değiştirip kaydederseniz yalnız ona uygulanır.") : (ovCount ? `${ovCount} personelde özel kural var; onlarda değiştirdikleri alanlar geçerli.` : "Personel seçerek ona özel kural tanımlayabilirsiniz.")}</small>
+          ${perfRulesUid && hasOv({ id: perfRulesUid }) ? `<button type="button" class="btn btn-secondary btn-sm" onclick="resetPerfUserRules('${escHtml(perfRulesUid)}')">Şirket kurallarına döndür</button>` : ""}</div>`;
+      void ovMap;
       const grp = (title, hint, body) => `<div class="perf-rule-group pr-grp"><div class="perf-rule-title">${title}</div>${hint ? `<div class="pr-hint">${hint}</div>` : ""}${body}</div>`;
-      return summaryHtml + `
-        <div class="perf-rules pr-edit">
+      const staffMode = !!perfRulesUid;
+      return summaryHtml + whoSel + `
+        <div class="perf-rules pr-edit${staffMode ? " pr-staff" : ""}">
           ${grp("⏰ Saate uyma", "Toleransı aşan dakikalar puan düşürür.",
             perfField("perf-late-limit", "Geç kalma toleransı", limits.late, 0, 180, "dk", 1, "Bu kadar dakikaya kadar geç gelmek puan düşürmez.")
             + perfField("perf-early-limit", "Erken çıkış toleransı", limits.early, 0, 180, "dk", 1, "Vardiya bitmeden bu kadar erken çıkmak puan düşürmez.")
@@ -30589,7 +30755,8 @@ service cloud.firestore {
             perfField("perf-ot-recover-min", "Telafi oranı", limits.otRecoverMin, 0, 240, "dk", 1, "Kaç dakika fazla mesai 1 ceza puanını siler. 0 = telafi kapalı.")
             + perfField("perf-ot-per-hour", "Fazla mesai artısı", limits.otPerHour, 0, 10, "puan", "0.1", "Telafiden sonra kalan her fazla mesai saati için eklenen puan.")
             + perfField("perf-ot-cap", "Artı puan sınırı", limits.otCap, 0, 20, "puan", 1, "Fazla mesaiden ayda en fazla eklenebilecek puan.")
-            + perfField("perf-help-pts", "Yardıma gelme", getHelpVisitPoints(), 1, 20, "puan", 1, "Vardiya dışında yardıma gelen personele her kayıt için eklenen puan."))}
+            + (staffMode ? "" : perfField("perf-help-pts", "Yardıma gelme", getHelpVisitPoints(), 1, 20, "puan", 1, "Vardiya dışında yardıma gelen personele her kayıt için eklenen puan.")))}
+          ${staffMode ? "" : `
           <div class="perf-rule-group pr-grp pf-crit-group">
             <div class="perf-rule-title">🏷️ Değerlendirme kriterleri</div>
             <div class="pr-hint">Elle artı/eksi verirken seçilen başlıklar. Adını ve açıklamasını değiştirebilir, ↑ ↓ ile sıralayabilir, × ile silebilirsiniz. Eski kayıtlar verildiği andaki adıyla kalır.</div>
@@ -30601,9 +30768,9 @@ service cloud.firestore {
             <div class="pr-hint">Her satır: bu puan ve üstü bu isimle gösterilir. En alttaki satır her zaman 0'dan başlar. Örn. 0 · Zayıf, 50 · Orta, 80 · Çok iyi.</div>
             <div id="perf-grades-rows">${perfGradeRowsHtml()}</div>
             <button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="perfGradeAddRow()">+ Derece ekle</button>
-          </div>
+          </div>`}
         </div>
-        <div class="pr-save"><button type="button" class="btn btn-primary" onclick="savePerfLimits()">Kuralları kaydet</button></div>`;
+        <div class="pr-save"><button type="button" class="btn btn-primary" onclick="savePerfLimits()">${staffMode ? "Bu personel için kaydet" : "Kuralları kaydet"}</button></div>`;
     }
     function perfPersonDetail(s, bare) {
       return `<div class="perf-detail${bare ? " bare" : ""}" onclick="event.stopPropagation()">${perfLedgerHtml(s.cuts)}<ul class="perf-notes" style="margin-top:12px;">${perfNotes(s).map(n => `<li>${escHtml(n)}</li>`).join("")}</ul>${perfDayReport(s, true)}</div>`;
@@ -33631,7 +33798,77 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       if (key === "currency") comp.settings.currency = val;
       saveSettings(); showToast("Ayar kaydedildi ✓");
     }
+    /* ═══ 1.1.43: Bildirim ayarları (şirket geneli) ═══
+       Sunucu (Functions) tarafı: overtimeWatchOff, overtimeAskAfterMin, overtimeAutoOutMin, notifyPatronOnClockIn bugün okunuyor.
+       shiftEndRemindOff/Min, overtimeAskOff, overtimeAutoOutOff, notifOff.patronRequests/workerRequests → Functions güncellemesi (deploy) gerekir. */
+    const LP_NOTIF_OFF_KEYS = { patronRequests: 1, workerRequests: 1, tasks: 1, shift: 1, announcement: 1 };
+    function lpNotifOff() { const s = getSettings() || {}; return (s.notifOff && typeof s.notifOff === "object") ? s.notifOff : {}; }
+    function companyNotifAllowed(u, kind) {
+      try {
+        const off = lpNotifOff(); const k = String(kind || "").toLowerCase();
+        if (k === "announcement") return off.announcement !== true;
+        if (k === "request" || k === "mgr_req" || k === "request_help") return off.patronRequests !== true;
+        if (k.startsWith("task") || k === "mgr_task") return off.tasks !== true;
+        if (k.startsWith("shift")) return off.shift !== true;
+        if (k.startsWith("request") && u && u.role === "calisan") return off.workerRequests !== true;
+        return true;
+      } catch (e) { return true; }
+    }
+    function lpNotifNum(v, def, min, max) { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? Math.max(min, Math.min(max, n)) : def; }
+    function renderNotifSettingsCard() {
+      const root = document.getElementById("notif-settings-body"); if (!root) return;
+      const card = document.getElementById("notif-settings-card");
+      if (card) card.style.display = currentUser?.role === "patron" ? "" : "none";
+      if (currentUser?.role !== "patron") return;
+      const s = getSettings() || {}, off = lpNotifOff();
+      const watchOn = s.overtimeWatchOff !== true;
+      const srv = '<span class="ns-srv" title="Bu ayarın etkili olması için sunucu güncellemesi gerekir">Sunucu güncellemesi bekliyor</span>';
+      const sw = (on, fn, dis) => `<div class="wsp-switch${on ? " on" : ""}" role="switch" aria-checked="${on}" onclick="${dis ? "" : fn}" style="flex-shrink:0;cursor:${dis ? "not-allowed" : "pointer"};${dis ? "opacity:.45;" : ""}"><div class="wsp-switch-knob"></div></div>`;
+      const num = (key, val, min, max, dis) => `<label class="ns-num${dis ? " dis" : ""}"><input type="number" min="${min}" max="${max}" value="${val}" ${dis ? "disabled" : ""} onchange="setNotifSetting('${key}', this.value)"/><em>dk</em></label>`;
+      const row = (title, desc, right, extra) => `<div class="ns-row"><div class="ns-t"><b>${title}</b><small>${desc}</small>${extra || ""}</div><div class="ns-r">${right}</div></div>`;
+      const remindOn = s.shiftEndRemindOff !== true, askOn = s.overtimeAskOff !== true, autoOn = s.overtimeAutoOutOff !== true;
+      const remindMin = lpNotifNum(s.shiftEndRemindMin, 2, 1, 120), askMin = lpNotifNum(s.overtimeAskAfterMin, 15, 1, 240), autoMin = lpNotifNum(s.overtimeAutoOutMin, 60, 5, 600);
+      root.innerHTML = `
+        <div class="ns-sec">Vardiya bitişi ve fazla mesai</div>
+        ${row("Vardiya bitişi takibi", "Kapalıyken hatırlatma, fazla mesai sorusu ve otomatik çıkış yapılmaz.", sw(watchOn, "setNotifSetting('overtimeWatchOff', " + watchOn + ")"))}
+        ${row("Personele çıkış hatırlatması", `Planlanan bitişten ${remindMin} dk sonra personele «Vardiyan bitti, çıkış yapmayı unutma».`, `${num("shiftEndRemindMin", remindMin, 1, 120, !watchOn || !remindOn)}${sw(remindOn && watchOn, "setNotifSetting('shiftEndRemindOff', " + remindOn + ")", !watchOn)}`, srv)}
+        ${row("Patrona fazla mesai onayı", `Hatırlatmadan ${askMin} dk sonra hâlâ çıkış yoksa size «izin verilsin mi?» sorulur.`, `${num("overtimeAskAfterMin", askMin, 1, 240, !watchOn || !askOn)}${sw(askOn && watchOn, "setNotifSetting('overtimeAskOff', " + askOn + ")", !watchOn)}`, '<span class="ns-ok">Süre hemen geçerli</span>' + srv.replace("Sunucu güncellemesi bekliyor", "Kapatma: sunucu güncellemesi bekliyor"))}
+        ${row("Yanıt yoksa otomatik çıkış", `Soruya ${autoMin} dk içinde yanıt verilmezse çıkış planlanan bitiş saatiyle yapılır.`, `${num("overtimeAutoOutMin", autoMin, 5, 600, !watchOn || !autoOn)}${sw(autoOn && watchOn, "setNotifSetting('overtimeAutoOutOff', " + autoOn + ")", !watchOn)}`, '<span class="ns-ok">Süre hemen geçerli</span>' + srv.replace("Sunucu güncellemesi bekliyor", "Kapatma: sunucu güncellemesi bekliyor"))}
+        <div class="ns-sec">Diğer bildirimler</div>
+        ${row("Personel giriş / çıkış (patrona)", "Personel giriş veya çıkış yaptığında size bildirim.", sw(s.notifyPatronOnClockIn !== false, "patronNotifyClockToggle()"))}
+        ${row("Yeni talepler (patrona)", "Avans, izin, saat düzeltme ve yardım kayıtları.", sw(off.patronRequests !== true, "setNotifOff('patronRequests')"), srv.replace("Sunucu güncellemesi bekliyor", "Telefon bildirimi için sunucu güncellemesi bekliyor"))}
+        ${row("Talep sonuçları (personele)", "Talebi onaylandığında / reddedildiğinde personele.", sw(off.workerRequests !== true, "setNotifOff('workerRequests')"), srv.replace("Sunucu güncellemesi bekliyor", "Telefon bildirimi için sunucu güncellemesi bekliyor"))}
+        ${row("Görev bildirimleri", "Yeni görev, görev onayı ve hatırlatmaları.", sw(off.tasks !== true, "setNotifOff('tasks')"))}
+        ${row("Vardiya planı bildirimleri (personele)", "Vardiya planı değiştiğinde personele.", sw(off.shift !== true, "setNotifOff('shift')"))}
+        ${row("Duyuru bildirimleri", "Yeni duyuru yayınlandığında personele.", sw(off.announcement !== true, "setNotifOff('announcement')"))}
+        <div class="ns-foot">Personel bazında izinler <b>Personeller → Düzenle</b> ekranından ayrıca kapatılabilir. «Sunucu güncellemesi bekliyor» yazan ayarlar kaydedilir; sunucu güncellenince geçerli olur (o zamana kadar varsayılan çalışır).</div>`;
+    }
+    function setNotifSetting(key, v) {
+      if (currentUser?.role !== "patron") return;
+      const comp = getCompany(); if (!comp) return;
+      if (!comp.settings) comp.settings = {};
+      if (["overtimeWatchOff", "shiftEndRemindOff", "overtimeAskOff", "overtimeAutoOutOff"].includes(key)) comp.settings[key] = !!v;
+      else if (key === "shiftEndRemindMin") comp.settings[key] = lpNotifNum(v, 2, 1, 120);
+      else if (key === "overtimeAskAfterMin") comp.settings[key] = lpNotifNum(v, 15, 1, 240);
+      else if (key === "overtimeAutoOutMin") comp.settings[key] = lpNotifNum(v, 60, 5, 600);
+      else return;
+      saveSettings();
+      renderNotifSettingsCard();
+      showToast("Bildirim ayarı kaydedildi ✓");
+    }
+    function setNotifOff(k) {
+      if (currentUser?.role !== "patron" || !LP_NOTIF_OFF_KEYS[k]) return;
+      const comp = getCompany(); if (!comp) return;
+      if (!comp.settings) comp.settings = {};
+      const off = { ...lpNotifOff() };
+      off[k] = off[k] !== true;
+      comp.settings.notifOff = off;
+      saveSettings();
+      renderNotifSettingsCard();
+      showToast(off[k] ? "Bildirim kapatıldı" : "Bildirim açıldı");
+    }
     function syncPatronNotifySettingSwitches() {
+      try { renderNotifSettingsCard(); } catch (e) {}
       const s = getSettings();
       const c1 = document.getElementById("patron-notify-clock-switch");
       if (c1) c1.classList.toggle("on", s.notifyPatronOnClockIn !== false);
@@ -52867,7 +53104,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   border: 0 !important; border-bottom: 1px solid var(--lp-hair) !important; box-shadow: none !important;
   padding: 12px 16px !important;
 }
-#app-screen#app-screen .nav-item:last-child { border-bottom: 0 !important; }
+#app-screen#app-screen .nav-items > .nav-item:last-child { border-bottom: 0 !important; } /* 1.1.43: alt gruplardaki son öğe de çizgili */
 #app-screen#app-screen .nav-item:hover { background: var(--lp-hover) !important; }
 #app-screen#app-screen .nav-item.active {
   background: transparent !important;
@@ -52960,7 +53197,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 #app-screen#app-screen .perf-ledger-row, #modal-container#modal-container .wsp-toggle-row { border-color: var(--lp-hair) !important; }
 
 /* ═══ İzinler sayfası ═══ */
-#page-leaves .lv-hint { font-size: 12px; line-height: 1.5; color: var(--text3); margin: 0 0 14px; }
+#page-leaves .lv-hint { display: none !important; font-size: 12px; line-height: 1.5; color: var(--text3); margin: 0 0 14px; }
 #page-leaves .lv-title { font-size: 20px !important; letter-spacing: .02em !important; text-transform: none !important; }
 #page-leaves .leaves-toolbar { padding: 2px 0 12px; border-bottom: 1px solid var(--lp-hair); margin-bottom: 14px; }
 #page-leaves #leaves-worker-sel { background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--lp-hair) !important; border-radius: 0 !important; padding: 8px 2px !important; font-weight: 700; color: var(--text) !important; }
@@ -53286,6 +53523,7 @@ html[data-theme="light"] .font-opt { background: #f2f2f2; }
 .ann-chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); padding: 8px 0; cursor: pointer; }
 .ann-rc-h { font-size: 12px; font-weight: 800; color: var(--text2); text-transform: uppercase; letter-spacing: .05em; padding-bottom: 6px; border-bottom: 1px solid var(--lp-hair); }
 .ann-rc-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--lp-hair); }
+.ann-rc-av { width: 36px; height: 36px; min-width: 36px; border-radius: 50% !important; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-weight: 800; font-size: 13px; overflow: hidden; background-size: cover !important; background-position: center !important; }
 .ann-rc-row b { display: block; font-size: 13px; color: var(--text); }
 .ann-rc-row small { display: block; font-size: 11.5px; color: var(--text3); }
 /* ═══ Performans sayfası (1.1.34) ═══ */
@@ -53759,12 +53997,12 @@ html:not([data-anim="off"]) .ann-home-pop .ahp-card { animation: lpSheetUp .3s c
 #shift-ctx-menu { overscroll-behavior: contain; }
 /* ═══ 1.1.42: gün satırı etiket stilleri + mobil 2 satır düzen ═══ */
 #app-screen#app-screen#app-screen .lp-rows[data-tag] :is(.day-row-pill, .day-status-pill) { box-shadow: none !important; }
-#app-screen#app-screen#app-screen .lp-rows[data-tag="line"] :is(.day-row-pill, .day-status-pill) { background: transparent !important; border: 0 !important; border-bottom: 1.5px solid currentColor !important; border-radius: 0 !important; padding: 0 1px 2px !important; }
-#app-screen#app-screen#app-screen .lp-rows[data-tag="oval"] :is(.day-row-pill, .day-status-pill) { border-radius: 999px !important; border: 1px solid color-mix(in srgb, currentColor 45%, transparent) !important; }
-#app-screen#app-screen#app-screen .lp-rows[data-tag="box"] :is(.day-row-pill, .day-status-pill) { background: transparent !important; border: 1px solid currentColor !important; border-radius: 3px !important; }
-#app-screen#app-screen#app-screen .lp-rows[data-tag="fill"] :is(.day-row-pill, .day-status-pill) { background: color-mix(in srgb, currentColor 22%, transparent) !important; border: 0 !important; border-radius: 6px !important; }
-#app-screen#app-screen#app-screen .lp-rows[data-tag="plain"] :is(.day-row-pill, .day-status-pill) { background: transparent !important; border: 0 !important; border-radius: 0 !important; padding: 0 !important; font-weight: 800 !important; }
-html:not([data-theme="light"]) #app-screen#app-screen#app-screen .lp-rows:is([data-tag="line"], [data-tag="box"], [data-tag="plain"]) .day-row-pill { color: color-mix(in srgb, currentColor 72%, #fff) !important; }
+#app-screen#app-screen#app-screen :is(.lp-rows[data-tag="line"] .day-status-pill, .lp-rows[data-mtag="line"] .day-row-pill) { background: transparent !important; border: 0 !important; border-bottom: 1.5px solid currentColor !important; border-radius: 0 !important; padding: 0 1px 2px !important; }
+#app-screen#app-screen#app-screen :is(.lp-rows[data-tag="oval"] .day-status-pill, .lp-rows[data-mtag="oval"] .day-row-pill) { border-radius: 999px !important; border: 1px solid color-mix(in srgb, currentColor 45%, transparent) !important; }
+#app-screen#app-screen#app-screen :is(.lp-rows[data-tag="box"] .day-status-pill, .lp-rows[data-mtag="box"] .day-row-pill) { background: transparent !important; border: 1px solid currentColor !important; border-radius: 3px !important; }
+#app-screen#app-screen#app-screen :is(.lp-rows[data-tag="fill"] .day-status-pill, .lp-rows[data-mtag="fill"] .day-row-pill) { background: color-mix(in srgb, currentColor 22%, transparent) !important; border: 0 !important; border-radius: 6px !important; }
+#app-screen#app-screen#app-screen :is(.lp-rows[data-tag="plain"] .day-status-pill, .lp-rows[data-mtag="plain"] .day-row-pill) { background: transparent !important; border: 0 !important; border-radius: 0 !important; padding: 0 !important; font-weight: 800 !important; }
+html:not([data-theme="light"]) #app-screen#app-screen#app-screen .lp-rows:is([data-mtag="line"], [data-mtag="box"], [data-mtag="plain"]) .day-row-pill { color: color-mix(in srgb, currentColor 72%, #fff) !important; }
 #app-screen#app-screen#app-screen .lp-rows.no-mid .day-row-pill.dr-mid { display: none !important; }
 #app-screen#app-screen#app-screen .lp-rows.no-mid .day-tags:not(:has(.day-row-pill:not(.dr-mid))) { display: none !important; }
 /* önizleme */
@@ -53822,9 +54060,9 @@ html[data-font="pixel"] .wd-v.wd-vs { font-size: 14px; }
 
 
 /* 1.1.42: tarih gezinme — başlık ile oklar arası eşit boşluk */
-#app-screen .month-nav, #app-screen .my-shift-nav-bar { display: grid !important; grid-template-columns: 42px minmax(0, 1fr) 42px; align-items: center; column-gap: 14px; width: 100%; flex: 1 1 100%; box-sizing: border-box; }
-#app-screen :is(.month-nav, .my-shift-nav-bar) > button { width: 42px !important; height: 42px !important; min-height: 42px !important; min-width: 0 !important; padding: 0 !important; display: inline-flex !important; align-items: center; justify-content: center; justify-self: center; margin: 0 !important; }
-#app-screen :is(.month-nav, .my-shift-nav-bar) > :not(button) { text-align: center; min-width: 0 !important; justify-self: stretch; padding: 0 !important; margin: 0 !important; flex: none !important; }
+#app-screen .month-nav, #app-screen .my-shift-nav-bar { display: grid !important; grid-template-columns: 42px minmax(0, 1fr) 42px; align-items: center; column-gap: 14px; width: 100%; flex: 0 1 auto; box-sizing: border-box; }
+#app-screen :is(.month-nav, .my-shift-nav-bar) > button:is(:first-child, :last-child) { width: 42px !important; height: 42px !important; min-height: 42px !important; min-width: 0 !important; padding: 0 !important; display: inline-flex !important; align-items: center; justify-content: center; justify-self: center; margin: 0 !important; }
+#app-screen :is(.month-nav, .my-shift-nav-bar) > :not(button:is(:first-child, :last-child)) { text-align: center; min-width: 0 !important; justify-self: stretch; padding: 0 !important; margin: 0 !important; flex: none !important; }
 #app-screen .month-nav .month-title { line-height: 1.15; overflow-wrap: anywhere; }
 #app-screen .my-shift-nav-bar .my-shift-nav-mid { line-height: 1.35; }
 @media (max-width: 400px) { #app-screen .month-nav .month-title { font-size: 19px; } html[data-font="pixel"] #app-screen .month-nav .month-title { font-size: 17px; } }
@@ -53891,6 +54129,95 @@ html[data-font="pixel"] .wd-v.wd-vs { font-size: 14px; }
 
 
 @media (max-width: 420px) { #app-icon-card .aic-opt b { font-size: 9.5px; white-space: normal; text-align: center; line-height: 1.2; overflow: visible; } #app-icon-card .aic-opt { padding: 9px 3px 8px; } }
+
+/* ═══ 1.1.43: durum rengi, durum/orta etiket özelleştirme, hizalı sağ sütunlar, ince satırlar ═══ */
+#app-screen#app-screen#app-screen .day-status-pill.st-custom { color: var(--st-c) !important; background: color-mix(in srgb, var(--st-c) 13%, transparent) !important; border-color: color-mix(in srgb, var(--st-c) 50%, transparent) !important; }
+.day-status-pill .st-ic { font-style: normal; margin-right: 3px; }
+.day-status-pill .st-ic:last-child { margin-right: 0; }
+#app-screen#app-screen#app-screen .lp-rows.mid-ic .day-row-pill[data-ic]::before { content: attr(data-ic); margin-right: 4px; font-style: normal; }
+html #app-screen#app-screen#app-screen#app-screen .lp-rows.mid-mono .day-row-pill { color: var(--text2) !important; }
+html #app-screen#app-screen#app-screen#app-screen .lp-rows.mid-mono[data-mtag="oval"] .day-row-pill, html #app-screen#app-screen#app-screen#app-screen .lp-rows.mid-mono[data-mtag="fill"] .day-row-pill { background: color-mix(in srgb, var(--text) 9%, transparent) !important; }
+.mts-prev.mts-mid span { color: #fbbf24; }
+.mts-oval.mts-mid span { background: rgba(251,191,36,.14); border-color: rgba(251,191,36,.5); }
+.mts-fill.mts-mid span { background: rgba(251,191,36,.22); }
+.mrs-opts-st { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 8px !important; }
+.mrs-opts-st .anim-opt, .mts-opts .anim-opt { aspect-ratio: auto !important; min-height: 0 !important; padding: 12px 6px !important; gap: 4px !important; }
+.mrs-opts-st .anim-opt b { font-size: 12px !important; }
+.mrs-opts-st .anim-opt span { font-size: 10px !important; line-height: 1.3; }
+.mts-opts { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 8px !important; }
+@media (max-width: 640px) { .mrs-opts-st, .mts-opts { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
+.st-ic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+.st-ic-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--text) 5%, transparent); font-size: 12px; color: var(--text2); }
+.st-ic-row select { background: var(--bg3); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px; font-size: 15px; }
+#app-screen#app-screen#app-screen .lp-rows .day-row .day-right:has(> .drc-grid) { display: flex !important; flex: 0 0 auto !important; max-width: none !important; margin-left: auto !important; gap: 0 !important; }
+#app-screen#app-screen#app-screen .lp-rows .drc-grid { --drc-hw: 74px; --drc-ew: 96px; --drc-sw: 150px; display: grid; grid-template-columns: minmax(var(--drc-hw), max-content) minmax(var(--drc-ew), max-content) minmax(var(--drc-sw), max-content); align-items: center; }
+#app-screen#app-screen#app-screen .lp-rows[data-stx="short"] .drc-grid { --drc-sw: 104px; }
+#app-screen#app-screen#app-screen .lp-rows[data-stx="time"] .drc-grid { --drc-sw: 92px; }
+#app-screen#app-screen#app-screen .lp-rows[data-stx="none"] .drc-grid { grid-template-columns: minmax(var(--drc-hw), max-content) minmax(var(--drc-ew), max-content); }
+#app-screen#app-screen#app-screen .lp-rows[data-stx="none"] .drc-s { display: none !important; }
+html[data-font="pixel"] #app-screen#app-screen#app-screen .lp-rows .drc-grid { --drc-hw: 84px; --drc-ew: 112px; --drc-sw: 176px; }
+html[data-font="pixel"] #app-screen#app-screen#app-screen .lp-rows[data-stx="short"] .drc-grid { --drc-sw: 120px; }
+#app-screen#app-screen#app-screen .lp-rows .drc { display: flex; align-items: center; min-width: 0; min-height: 24px; padding: 0 10px; white-space: nowrap; box-sizing: border-box; }
+#app-screen#app-screen#app-screen .lp-rows .drc + .drc { border-left: 1px solid color-mix(in srgb, var(--text) 16%, transparent); }
+#app-screen#app-screen#app-screen .lp-rows .drc-h, #app-screen#app-screen#app-screen .lp-rows .drc-e { justify-content: flex-end; }
+#app-screen#app-screen#app-screen .lp-rows .drc-s { justify-content: flex-start; padding-right: 0; }
+#app-screen#app-screen#app-screen .lp-rows .drc .day-status-pill { margin: 0 !important; }
+@media (max-width: 900px) and (min-width: 641px) { #app-screen#app-screen#app-screen .lp-rows .drc-grid { --drc-sw: 104px; } }
+@media (max-width: 640px) {
+  #app-screen#app-screen#app-screen .lp-rows .day-row.day-row { padding: 7px 10px !important; grid-template-columns: 40px 1px minmax(0, 1fr) auto auto; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-num, #app-screen#app-screen#app-screen .lp-rows .day-row .day-divider { grid-row: 1 / span 3; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-right:has(> .drc-grid), #app-screen#app-screen#app-screen .lp-rows .day-row .day-right > .drc-grid { display: contents !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .drc { min-height: 0; padding: 0 0 0 9px; grid-row: 1; align-self: center; justify-self: end; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .drc-h { grid-column: 4; padding: 0 9px 0 0; border-left: 0 !important; min-width: 0; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .drc-e { grid-column: 5; min-width: 74px; }
+  html[data-font="pixel"] #app-screen#app-screen#app-screen .lp-rows .day-row .drc-e { min-width: 84px; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .drc-s { grid-column: 3 / 6; grid-row: 2; justify-self: end; border-left: 0 !important; padding: 0 !important; margin-top: 4px; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-tags:not(.day-tags--empty) ~ .day-right .drc-s { grid-row: 3; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .drc-grid.no-st .drc-s { display: none !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .drc-h:not(:has(.day-hours)) { display: none !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .drc-h:not(:has(.day-hours)) + .drc-e { border-left: 0 !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .drc-e:not(:has(.day-earn)) { display: none !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-tags { grid-column: 3 / 6 !important; margin-top: 4px !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-divider { min-height: 22px; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-hours { font-size: 13px !important; }
+}
+/* Görevlerim: tarih tek satır, sıkı gezinme */
+#app-screen .jobtasks-nav { margin-bottom: 10px !important; }
+#app-screen .jobtasks-date-title { padding: 2px 0 !important; }
+#app-screen .jobtasks-date-title .jt-day { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app-screen .jobtasks-date-title .jt-sub { white-space: nowrap; }
+@media (max-width: 480px) {
+  #app-screen .month-nav.jobtasks-nav { grid-template-columns: 36px minmax(0, 1fr) 36px; column-gap: 6px; }
+  #app-screen .month-nav.jobtasks-nav > button:is(:first-child, :last-child) { width: 36px !important; height: 36px !important; min-height: 36px !important; }
+  #app-screen .jobtasks-date-title .jt-day { font-size: 16px !important; }
+  html[data-font="pixel"] #app-screen .jobtasks-date-title .jt-day { font-size: 12px !important; }
+}
+
+/* 1.1.43: bildirim ayarları */
+#notif-settings-card .ns-sec { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 14px 0 4px; }
+#notif-settings-card .ns-sec:first-child { margin-top: 2px; }
+#notif-settings-card .ns-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--lp-hair, var(--border)); }
+#notif-settings-card .ns-row:last-of-type { border-bottom: 0; }
+#notif-settings-card .ns-t { flex: 1; min-width: 0; }
+#notif-settings-card .ns-t b { display: block; font-size: 13px; color: var(--text); }
+#notif-settings-card .ns-t small { display: block; font-size: 11.5px; color: var(--text3); line-height: 1.4; margin-top: 2px; }
+#notif-settings-card .ns-r { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+#notif-settings-card .ns-num { display: inline-flex; align-items: center; gap: 4px; }
+#notif-settings-card .ns-num input { width: 58px; padding: 6px 6px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg3); color: var(--text); font-size: 13px; text-align: center; }
+#notif-settings-card .ns-num em { font-style: normal; font-size: 11px; color: var(--text3); }
+#notif-settings-card .ns-num.dis { opacity: .45; }
+#notif-settings-card :is(.ns-srv, .ns-ok) { display: inline-block; margin: 5px 6px 0 0; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+#notif-settings-card .ns-srv { background: rgba(251,146,60,.14); color: #fb923c; }
+#notif-settings-card .ns-ok { background: rgba(74,222,128,.13); color: #4ade80; }
+#notif-settings-card .ns-foot { font-size: 11px; color: var(--text3); line-height: 1.5; margin-top: 10px; }
+@media (max-width: 480px) { #notif-settings-card .ns-row:has(.ns-num) { flex-wrap: wrap; row-gap: 8px; } #notif-settings-card .ns-row:has(.ns-num) .ns-t { flex-basis: 100%; } #notif-settings-card .ns-r { margin-left: auto; } }
+
+/* 1.1.43: personele özel puan kuralları */
+.pr-who { margin: 14px 0 4px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 8%, transparent); display: flex; flex-direction: column; gap: 8px; }
+.pr-who label { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; font-weight: 700; color: var(--text); }
+.pr-who select { flex: 1; min-width: 180px; background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; color: var(--text); padding: 8px 10px; font-size: 13px; }
+.pr-who small { font-size: 11.5px; color: var(--text3); line-height: 1.45; }
+.pr-who .btn { align-self: flex-start; }
 
 </style>
 </body>
