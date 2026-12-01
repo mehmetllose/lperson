@@ -1,5 +1,4 @@
 ## Herkes
-- Yeni uygulama ikonları: Neon, Gün batımı, Minimal çizgi, Altın, Pastel, Retro dalga.
 - Bugün ve Ay Görünümü satırları telefonda daha ferah; satır ve etiket stilini Ayarlar'dan kendine göre seçebilirsin.
 - İzinler, Taleplerim ve Ana Ekran kartları yenilendi.
 - Sayfalardaki titreme giderildi.

@@ -1,10 +1,11 @@
 {
-    "version":  "1.1.42",
+    "version":  "1.1.41",
     "apkUrl":  "https://lperson.web.app/lperson-latest.apk",
-    "notes":  "## Herkes\n- Yeni uygulama ikonları: Neon, Gün batımı, Minimal çizgi, Altın, Pastel, Retro dalga.\n- Bugün ve Ay Görünümü satırları telefonda daha ferah; satır ve etiket stilini Ayarlar\u0027dan kendine göre seçebilirsin.\n- İzinler, Taleplerim ve Ana Ekran kartları yenilendi.\n- Sayfalardaki titreme giderildi.\n## Patron\n- Duyurularda kimlerin okuduğunu görün, isteğe bağlı bitiş süresi verin.\n- Ana Ekran kartlarında personel fotoğrafları görünüyor.\n",
-    "publishedAt":  "2026-12-01T15:17:29.5224385Z",
+    "notes":  "## Herkes\n- Piksel yazı tipi her yerde aynı: harfler, rakamlar ve ₺ gölgeli.\n- Vardiya Planı ve Avans sayfaları telefonda daha sade, kartlar ekrana sığıyor.\n- Ayarlar\u0027dan uygulama ikonu seçilebilir: Varsayılan, Karanlık, Piksel, Arka plansız.\n",
+    "publishedAt":  "2026-12-01T09:29:08.4483355Z",
+    "minNativeCode":  134,
     "webVersion":  "1.1.42",
-    "webNotes":  "## Herkes\n- Yeni uygulama ikonları: Neon, Gün batımı, Minimal çizgi, Altın, Pastel, Retro dalga.\n- Bugün ve Ay Görünümü satırları telefonda daha ferah; satır ve etiket stilini Ayarlar\u0027dan kendine göre seçebilirsin.\n- İzinler, Taleplerim ve Ana Ekran kartları yenilendi.\n- Sayfalardaki titreme giderildi.\n## Patron\n- Duyurularda kimlerin okuduğunu görün, isteğe bağlı bitiş süresi verin.\n- Ana Ekran kartlarında personel fotoğrafları görünüyor.\n",
+    "webNotes":  "## Herkes\n- Bugün ve Ay Görünümü satırları telefonda daha ferah; satır ve etiket stilini Ayarlar\u0027dan kendine göre seçebilirsin.\n- İzinler, Taleplerim ve Ana Ekran kartları yenilendi.\n- Sayfalardaki titreme giderildi.\n## Patron\n- Duyurularda kimlerin okuduğunu görün, isteğe bağlı bitiş süresi verin.\n- Ana Ekran kartlarında personel fotoğrafları görünüyor.\n",
     "webManifest":  "https://lperson.web.app/ota/manifest.json",
-    "minNativeCode":  134
+    "webPublishedAt":  "2026-12-01T15:31:48.9509592Z"
 }

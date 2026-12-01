@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="lp_icon_neon_bg">#FF0B081C</color>
-    <color name="lp_icon_sunset_bg">#FFE0704A</color>
-    <color name="lp_icon_line_bg">#FFF6F6F4</color>
-    <color name="lp_icon_gold_bg">#FF141210</color>
-    <color name="lp_icon_pastel_bg">#FFE6DCF0</color>
-    <color name="lp_icon_retro_bg">#FF3A0C60</color>
-</resources>

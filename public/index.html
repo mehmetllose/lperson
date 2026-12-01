@@ -20843,12 +20843,6 @@ service cloud.firestore {
     const LP_APP_ICONS = [
       { id: "default", name: "Varsayılan" },
       { id: "dark", name: "Karanlık" },
-      { id: "neon", name: "Neon" },
-      { id: "sunset", name: "Gün batımı" },
-      { id: "line", name: "Minimal çizgi" },
-      { id: "gold", name: "Altın" },
-      { id: "pastel", name: "Pastel" },
-      { id: "retro", name: "Retro dalga" },
     ];
     const LP_APP_ICON_PREF = "ct_ui_prefs_appicon";
     /** Eski APK (ikon API 1) yalnız Varsayılan / Karanlık destekler */
@@ -20862,6 +20856,17 @@ service cloud.firestore {
       try {
         const api = lpAppIconApi(); if (!api) return;
         let cur = "default"; try { cur = String(api.getIcon() || "default"); } catch (e) {}
+        if (cur === "pixel" || cur === "nobg") {
+          // 1.1.42: Piksel / Arka plansız kaldırıldı → uygulama arka plana geçince Varsayılan'a dön
+          if (!window.__lpIconMigHook) {
+            window.__lpIconMigHook = true;
+            document.addEventListener("visibilitychange", () => {
+              if (document.visibilityState !== "hidden") return;
+              try { const g = String(api.getIcon() || ""); if (g === "pixel" || g === "nobg") { api.setIcon("default"); localStorage.setItem(LP_APP_ICON_PREF, "default"); } } catch (e) {}
+            });
+          }
+          return;
+        }
         const raw = localStorage.getItem(LP_APP_ICON_PREF) || "";
         if (raw && !LP_APP_ICONS.some(o => o.id === raw)) { localStorage.setItem(LP_APP_ICON_PREF, "default"); return; }
         const want = lpAppIconPref();

@@ -200,8 +200,6 @@ public class MainActivity extends BridgeActivity {
     public void onPause() {
         NotifyWatchService.appInForeground = false;
         super.onPause();
-        // 1.1.42: kaldırılan ikon (Piksel / Arka plansız) seçiliyse arka plana geçerken varsayılana dön
-        try { AppIconBridge.migrate(this); } catch (Exception ignored) {}
     }
 
     @Override
