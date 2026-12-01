@@ -4,8 +4,8 @@
     "notes":  "## Herkes\n- Piksel yazı tipi her yerde aynı: harfler, rakamlar ve ₺ gölgeli.\n- Vardiya Planı ve Avans sayfaları telefonda daha sade, kartlar ekrana sığıyor.\n- Ayarlar\u0027dan uygulama ikonu seçilebilir: Varsayılan, Karanlık, Piksel, Arka plansız.\n",
     "publishedAt":  "2026-12-01T09:29:08.4483355Z",
     "minNativeCode":  134,
-    "webVersion":  "1.1.43",
-    "webNotes":  "## Herkes\n- Gün satırlarında saat, ücret ve durum hizalı sütunlarda; telefonda satırlar daha ince.\n- Durum yazıları (Fazla mesai, Eksik…) ve İzin gibi etiketler Ayarlar\u0027dan özelleştirilebilir; seçilen durum rengi yazıya da uygulanır.\n- Görevlerim, İzinler ve sol menü düzenlendi.\n## Patron\n- Bildirim ayarları eklendi (çıkış hatırlatması, fazla mesai onayı, otomatik çıkış).\n- Performans puan kuralları personele özel ayarlanabilir.\n- Avans sayfasındaki boşluklar giderildi; okundu listesinde fotoğraflar büyüdü.\n",
+    "webVersion":  "1.1.44",
+    "webNotes":  "## Patron\n- Bildirim ayarlarının tamamı artık telefon bildirimlerinde de geçerli.\n",
     "webManifest":  "https://lperson.web.app/ota/manifest.json",
-    "webPublishedAt":  "2026-12-01T16:29:29.0957942Z"
+    "webPublishedAt":  "2026-12-01T16:38:56.2269643Z"
 }

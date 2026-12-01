@@ -10330,7 +10330,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.43"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.44"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -33822,7 +33822,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       if (currentUser?.role !== "patron") return;
       const s = getSettings() || {}, off = lpNotifOff();
       const watchOn = s.overtimeWatchOff !== true;
-      const srv = '<span class="ns-srv" title="Bu ayarın etkili olması için sunucu güncellemesi gerekir">Sunucu güncellemesi bekliyor</span>';
+      const srv = ""; // 1.1.44: sunucu (Functions) güncellendi — etiket gerekmiyor
       const sw = (on, fn, dis) => `<div class="wsp-switch${on ? " on" : ""}" role="switch" aria-checked="${on}" onclick="${dis ? "" : fn}" style="flex-shrink:0;cursor:${dis ? "not-allowed" : "pointer"};${dis ? "opacity:.45;" : ""}"><div class="wsp-switch-knob"></div></div>`;
       const num = (key, val, min, max, dis) => `<label class="ns-num${dis ? " dis" : ""}"><input type="number" min="${min}" max="${max}" value="${val}" ${dis ? "disabled" : ""} onchange="setNotifSetting('${key}', this.value)"/><em>dk</em></label>`;
       const row = (title, desc, right, extra) => `<div class="ns-row"><div class="ns-t"><b>${title}</b><small>${desc}</small>${extra || ""}</div><div class="ns-r">${right}</div></div>`;
@@ -33832,16 +33832,16 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         <div class="ns-sec">Vardiya bitişi ve fazla mesai</div>
         ${row("Vardiya bitişi takibi", "Kapalıyken hatırlatma, fazla mesai sorusu ve otomatik çıkış yapılmaz.", sw(watchOn, "setNotifSetting('overtimeWatchOff', " + watchOn + ")"))}
         ${row("Personele çıkış hatırlatması", `Planlanan bitişten ${remindMin} dk sonra personele «Vardiyan bitti, çıkış yapmayı unutma».`, `${num("shiftEndRemindMin", remindMin, 1, 120, !watchOn || !remindOn)}${sw(remindOn && watchOn, "setNotifSetting('shiftEndRemindOff', " + remindOn + ")", !watchOn)}`, srv)}
-        ${row("Patrona fazla mesai onayı", `Hatırlatmadan ${askMin} dk sonra hâlâ çıkış yoksa size «izin verilsin mi?» sorulur.`, `${num("overtimeAskAfterMin", askMin, 1, 240, !watchOn || !askOn)}${sw(askOn && watchOn, "setNotifSetting('overtimeAskOff', " + askOn + ")", !watchOn)}`, '<span class="ns-ok">Süre hemen geçerli</span>' + srv.replace("Sunucu güncellemesi bekliyor", "Kapatma: sunucu güncellemesi bekliyor"))}
-        ${row("Yanıt yoksa otomatik çıkış", `Soruya ${autoMin} dk içinde yanıt verilmezse çıkış planlanan bitiş saatiyle yapılır.`, `${num("overtimeAutoOutMin", autoMin, 5, 600, !watchOn || !autoOn)}${sw(autoOn && watchOn, "setNotifSetting('overtimeAutoOutOff', " + autoOn + ")", !watchOn)}`, '<span class="ns-ok">Süre hemen geçerli</span>' + srv.replace("Sunucu güncellemesi bekliyor", "Kapatma: sunucu güncellemesi bekliyor"))}
+        ${row("Patrona fazla mesai onayı", `Hatırlatmadan ${askMin} dk sonra hâlâ çıkış yoksa size «izin verilsin mi?» sorulur.`, `${num("overtimeAskAfterMin", askMin, 1, 240, !watchOn || !askOn)}${sw(askOn && watchOn, "setNotifSetting('overtimeAskOff', " + askOn + ")", !watchOn)}`, "")}
+        ${row("Yanıt yoksa otomatik çıkış", `Soruya ${autoMin} dk içinde yanıt verilmezse çıkış planlanan bitiş saatiyle yapılır.`, `${num("overtimeAutoOutMin", autoMin, 5, 600, !watchOn || !autoOn)}${sw(autoOn && watchOn, "setNotifSetting('overtimeAutoOutOff', " + autoOn + ")", !watchOn)}`, "")}
         <div class="ns-sec">Diğer bildirimler</div>
         ${row("Personel giriş / çıkış (patrona)", "Personel giriş veya çıkış yaptığında size bildirim.", sw(s.notifyPatronOnClockIn !== false, "patronNotifyClockToggle()"))}
-        ${row("Yeni talepler (patrona)", "Avans, izin, saat düzeltme ve yardım kayıtları.", sw(off.patronRequests !== true, "setNotifOff('patronRequests')"), srv.replace("Sunucu güncellemesi bekliyor", "Telefon bildirimi için sunucu güncellemesi bekliyor"))}
-        ${row("Talep sonuçları (personele)", "Talebi onaylandığında / reddedildiğinde personele.", sw(off.workerRequests !== true, "setNotifOff('workerRequests')"), srv.replace("Sunucu güncellemesi bekliyor", "Telefon bildirimi için sunucu güncellemesi bekliyor"))}
+        ${row("Yeni talepler (patrona)", "Avans, izin, saat düzeltme ve yardım kayıtları.", sw(off.patronRequests !== true, "setNotifOff('patronRequests')"), "")}
+        ${row("Talep sonuçları (personele)", "Talebi onaylandığında / reddedildiğinde personele.", sw(off.workerRequests !== true, "setNotifOff('workerRequests')"), "")}
         ${row("Görev bildirimleri", "Yeni görev, görev onayı ve hatırlatmaları.", sw(off.tasks !== true, "setNotifOff('tasks')"))}
         ${row("Vardiya planı bildirimleri (personele)", "Vardiya planı değiştiğinde personele.", sw(off.shift !== true, "setNotifOff('shift')"))}
         ${row("Duyuru bildirimleri", "Yeni duyuru yayınlandığında personele.", sw(off.announcement !== true, "setNotifOff('announcement')"))}
-        <div class="ns-foot">Personel bazında izinler <b>Personeller → Düzenle</b> ekranından ayrıca kapatılabilir. «Sunucu güncellemesi bekliyor» yazan ayarlar kaydedilir; sunucu güncellenince geçerli olur (o zamana kadar varsayılan çalışır).</div>`;
+        <div class="ns-foot">Personel bazında izinler <b>Personeller → Düzenle</b> ekranından ayrıca kapatılabilir.</div>`;
     }
     function setNotifSetting(key, v) {
       if (currentUser?.role !== "patron") return;
