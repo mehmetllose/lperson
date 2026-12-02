@@ -4,8 +4,8 @@
     "notes":  "## Herkes\n- Piksel yazı tipi her yerde aynı: harfler, rakamlar ve ₺ gölgeli.\n- Vardiya Planı ve Avans sayfaları telefonda daha sade, kartlar ekrana sığıyor.\n- Ayarlar\u0027dan uygulama ikonu seçilebilir: Varsayılan, Karanlık, Piksel, Arka plansız.\n",
     "publishedAt":  "2026-12-01T09:29:08.4483355Z",
     "minNativeCode":  134,
-    "webVersion":  "1.1.44",
-    "webNotes":  "## Patron\n- Bildirim ayarlarının tamamı artık telefon bildirimlerinde de geçerli.\n",
+    "webVersion":  "1.1.45",
+    "webNotes":  "## Herkes\n- Ay Görünümü ve Bugün satırları telefonda ve masaüstünde daha ince; boş günler daha az yer kaplıyor.\n- Resmi tatil günlerinde satırda «Resmi Tatil» etiketi görünür.\n## Patron\n- Personele özel puan kurallarında yardıma gelme puanı ve derece adları da ayarlanabilir.\n",
     "webManifest":  "https://lperson.web.app/ota/manifest.json",
-    "webPublishedAt":  "2026-12-01T16:38:56.2269643Z"
+    "webPublishedAt":  "2026-12-02T10:52:18.9920463Z"
 }

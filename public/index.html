@@ -10330,7 +10330,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.44"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.45"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -27224,7 +27224,7 @@ service cloud.firestore {
           <button type="button" class="anim-opt${stf.icon ? " on" : ""}" onclick="setMonthRowOpt('stIcon',true)"><b>GÖSTER</b><span>🔥 Fazla Mesai</span></button>
           <button type="button" class="anim-opt${!stf.icon ? " on" : ""}" onclick="setMonthRowOpt('stIcon',false)"><b>GİZLE</b><span>Yalnız yazı</span></button>
         </div>${stf.icon ? `<div class="st-ic-grid">${icoSel}</div>` : ""}
-        <div class="mrs-lbl">Satır ortasındaki etiketler (İzin, Haftalık izin, Özel vardiya…)</div><div class="anim-opts mrs-opts mrs-opts2">
+        <div class="mrs-lbl">Satır ortasındaki etiketler (İzin, Haftalık izin, Özel vardiya, Resmi tatil…)</div><div class="anim-opts mrs-opts mrs-opts2">
           <button type="button" class="anim-opt${midOn ? " on" : ""}" onclick="setMonthRowOpt('mid',true)"><b>GÖSTER</b><span>Etiketler görünür</span></button>
           <button type="button" class="anim-opt${!midOn ? " on" : ""}" onclick="setMonthRowOpt('mid',false)"><b>GİZLE</b><span>Daha sade satırlar</span></button>
         </div>${midOn ? `<div class="mrs-lbl">Orta etiket stili</div><div class="anim-opts mrs-opts mts-opts">${midBtns}</div>
@@ -27390,6 +27390,7 @@ service cloud.firestore {
         rowClass += " day-row-worked";
       }
       if (filledShifts.length > 1) rowClass += " day-row-multi-shift";
+      if (!filledShifts.length && !lt && !hasSpecialPlan && hours <= 0 && (!dayStatus || dayStatus.status === "done")) rowClass += " day-row-empty";
 
       const leavePayEarnUi = lt ? roundMoney(payInfo.leaveAllowanceEarn || 0) : 0;
       const dayTags = [];
@@ -27405,6 +27406,12 @@ service cloud.firestore {
         }
       }
       if (hasSpecialPlan) dayTags.push(dayRowPill("Özel Vardiya", "#EDE9FE", "#7C3AED", "dr-mid", "⭐"));
+      let isOfficialHol = false;
+      try { isOfficialHol = typeof isTurkeyPublicHolidayDateKey === "function" && isTurkeyPublicHolidayDateKey(key); } catch (e) {}
+      if (isOfficialHol) {
+        const holName = (typeof getTrHolidayLabel === "function" && getTrHolidayLabel(key)) || "Resmi Tatil";
+        dayTags.push(`<span class="day-row-pill dr-mid" data-ic="🎉" title="${escHtml(holName)}" style="background:#E0F2FE;color:#0284C7;--pc:#0284C7;">Resmi Tatil</span>`);
+      }
 
       let contentHtml = "";
       if (filledShifts.length) {
@@ -29253,6 +29260,8 @@ service cloud.firestore {
       if (!o || typeof o !== "object") return null;
       const out = {};
       PERF_RULE_FIELDS.forEach(([k]) => { if (o[k] != null && Number.isFinite(Number(o[k]))) out[k] = Number(o[k]); });
+      if (o.helpVisitPoints != null && Number.isFinite(Number(o.helpVisitPoints))) out.helpVisitPoints = Number(o.helpVisitPoints);
+      if (Array.isArray(o.perfGrades) && o.perfGrades.length) out.perfGrades = o.perfGrades;
       return Object.keys(out).length ? out : null;
     }
     let perfRulesUid = "";
@@ -29308,17 +29317,19 @@ service cloud.firestore {
       return Math.min(Math.max(0, Math.round(Number(cap) || 0)), b + Math.floor(over / st));
     }
     /** Derece listesi: ayarlardaki (perfGrades) özel adlar/aralıklar; yoksa eski eşiklerden varsayılan. En yüksek eşik önde. */
-    function getPerfGrades() {
+    function getPerfGrades(uid) {
       const s = getSettings();
+      const ov = uid ? perfUserRuleOverride(uid) : null;
       let list = [];
-      if (Array.isArray(s.perfGrades)) {
-        list = s.perfGrades.map(g => ({
+      const src = (ov && Array.isArray(ov.perfGrades) && ov.perfGrades.length) ? ov.perfGrades : s.perfGrades;
+      if (Array.isArray(src)) {
+        list = src.map(g => ({
           min: Math.max(0, Math.min(150, Math.round(Number(g && g.min)))),
           name: String((g && g.name) || "").trim().slice(0, 24),
         })).filter(g => Number.isFinite(g.min) && g.name);
       }
       if (!list.length) {
-        const L = getPerfLimits();
+        const L = getPerfLimits(uid);
         list = [
           { min: L.bandGood, name: "Güvenilir" },
           { min: L.bandOk, name: "İdare eder" },
@@ -29331,8 +29342,8 @@ service cloud.firestore {
       if (list[list.length - 1].min !== 0) list.push({ min: 0, name: list[list.length - 1].name });
       return list;
     }
-    function perfGradeIndex(score) {
-      const g = getPerfGrades();
+    function perfGradeIndex(score, uid) {
+      const g = getPerfGrades(uid);
       for (let i = 0; i < g.length; i++) if (score >= g[i].min) return i;
       return g.length - 1;
     }
@@ -29342,10 +29353,10 @@ service cloud.firestore {
       const hi = grades[i - 1].min - 1;
       return lo === hi ? String(lo) : lo + "–" + hi;
     }
-    function perfVerdict(score) {
+    function perfVerdict(score, uid) {
       if (score == null) return "Veri yok";
-      const g = getPerfGrades();
-      return g[perfGradeIndex(score)].name;
+      const g = getPerfGrades(uid);
+      return g[perfGradeIndex(score, uid)].name;
     }
     function perfWeekdayName(key) {
       const d = parseYMDLocal(key);
@@ -29420,10 +29431,10 @@ service cloud.firestore {
       }
       return true;
     }
-    function perfScoreColor(score) {
+    function perfScoreColor(score, uid) {
       if (score == null) return "var(--text3)";
-      const n = getPerfGrades().length;
-      const i = perfGradeIndex(score);
+      const n = getPerfGrades(uid).length;
+      const i = perfGradeIndex(score, uid);
       if (i === 0) return "var(--green)";
       if (i === n - 1) return "var(--red)";
       return "var(--accent)";
@@ -29862,6 +29873,22 @@ service cloud.firestore {
       const baseMap = { perfLateLimitMin: base.late, perfEarlyLimitMin: base.early, perfRequestLimit: base.requests, perfMissFloor: base.missFloor, perfLateCap: base.lateCap, perfEarlyCap: base.earlyCap, perfLateBase: base.lateBase, perfLateStepMin: base.lateStep, perfShortLight: base.shortLight, perfShortHeavy: base.shortHeavy, perfShortHeavyHours: base.shortHours, perfOpenCost: base.openCost, perfTaskCost: base.taskCost, perfWeekTaskCost: base.weekCost, perfReqExtraCost: base.reqCost, perfOtCap: base.otCap, perfOtRecoverMin: base.otRecoverMin, perfOtPerHour: base.otPerHour };
       const diff = {};
       Object.keys(vals).forEach(k => { if (Number(vals[k]) !== Number(baseMap[k])) diff[k] = vals[k]; });
+      const helpPts = Math.max(1, Math.min(20, Math.round(Number(document.getElementById("perf-help-pts")?.value)) || getHelpVisitPoints()));
+      if (helpPts !== getHelpVisitPoints()) diff.helpVisitPoints = helpPts;
+      const gRows = [...document.querySelectorAll("#perf-grades-rows .pf-grade-row")];
+      if (gRows.length) {
+        const gl = gRows.map(r => ({
+          min: Math.max(0, Math.min(150, Math.round(Number(r.querySelector(".pf-g-min")?.value)))),
+          name: String(r.querySelector(".pf-g-name")?.value || "").trim().slice(0, 24),
+        })).filter(g => Number.isFinite(g.min) && g.name);
+        const used = new Set();
+        const uniq = gl.sort((a, b) => b.min - a.min).filter(g => (used.has(g.min) ? false : (used.add(g.min), true)));
+        if (uniq.length) {
+          uniq[uniq.length - 1].min = 0;
+          const baseG = getPerfGrades();
+          if (JSON.stringify(uniq) !== JSON.stringify(baseG)) diff.perfGrades = uniq;
+        }
+      }
       const s = getSettings();
       const map = { ...((s.perfUserRules && typeof s.perfUserRules === "object") ? s.perfUserRules : {}) };
       if (Object.keys(diff).length) map[uid] = diff; else delete map[uid];
@@ -29886,8 +29913,10 @@ service cloud.firestore {
       showToast("Şirket kurallarına dönüldü");
     }
     function setPerfRulesUid(uid) { perfRulesUid = uid || ""; perfRulesOpen = true; renderAnalyticsPage(); }
-    function getHelpVisitPoints() {
-      const n = Math.round(Number(getSettings().helpVisitPoints));
+    function getHelpVisitPoints(uid) {
+      const ov = uid ? perfUserRuleOverride(uid) : null;
+      const raw = (ov && ov.helpVisitPoints != null) ? ov.helpVisitPoints : getSettings().helpVisitPoints;
+      const n = Math.round(Number(raw));
       return Number.isFinite(n) && n >= 1 ? Math.min(20, n) : PERF_HELP_PTS;
     }
     function perfGradeRowHtml(g) {
@@ -29932,8 +29961,8 @@ service cloud.firestore {
       const inp = box.lastElementChild && box.lastElementChild.querySelector(".pf-c-name");
       if (inp) inp.focus();
     }
-    function perfGradeRowsHtml() {
-      return getPerfGrades().map(perfGradeRowHtml).join("");
+    function perfGradeRowsHtml(uid) {
+      return getPerfGrades(uid).map(perfGradeRowHtml).join("");
     }
     function perfGradeAddRow() {
       const box = document.getElementById("perf-grades-rows");
@@ -30419,7 +30448,7 @@ service cloud.firestore {
       const d = perfMonthReportData(w, year, month);
       const s = d.s;
       if (s.score == null && !d.crits.length) return `<div class="pf-empty">${escHtml(MONTH_NAMES[month] + " " + year)} için kayıt yok.</div>`;
-      const color = perfScoreColor(s.score);
+      const color = perfScoreColor(s.score, w && w.id);
       const rank = perfAnonRank(w, year, month, s.score);
       const p = perfPrevMonth(year, month);
       const critRows = d.crits.map(c => `<div class="pf-rep-row"><span class="pf-rep-n">${escHtml(c.name)}</span><span class="p">${c.plus ? "+" + c.plus : ""}</span><span class="m">${c.minus ? "−" + c.minus : ""}</span><b style="color:${c.net > 0 ? "var(--green)" : (c.net < 0 ? "var(--red)" : "var(--text3)")}">${perfPtsTxt(c.net)}</b></div>`).join("");
@@ -30427,7 +30456,7 @@ service cloud.firestore {
         <div class="pf-hero-top">
           <div style="min-width:0;">
             <div class="pf-kicker">${escHtml(MONTH_NAMES[month] + " " + year)}${self ? "" : " · " + escHtml(w.name)}</div>
-            <div class="pf-title">${escHtml(perfVerdict(s.score))}</div>
+            <div class="pf-title">${escHtml(perfVerdict(s.score, w && w.id))}</div>
             <div class="pf-sub">${d.prev != null ? escHtml(MONTH_NAMES[p.month]) + " ayına göre " + perfDiffHtml(s.score, d.prev) + " (" + d.prev + ")" : "Önceki ay verisi yok"}${rank ? " · " + rank.total + " kişi içinde " + rank.place + ". sıra" : ""}</div>
           </div>
           <div class="pf-ring" style="--c:${color}"><b>${s.score == null ? "—" : s.score}</b><span>puan</span></div>
@@ -30476,8 +30505,8 @@ service cloud.firestore {
         if (sc != null) place++;
         return `<button type="button" class="pf-rep-person" onclick="openPerfMonthReport(${year},${month},'${perfEnc(r.w.id)}')">
           <span class="pf-place${sc != null && place <= 3 ? " top" + place : ""}">${sc != null ? place : "—"}</span>
-          <span class="pf-mid"><span class="pf-name">${escHtml(r.w.name)}</span><span class="pf-meta">${sc == null ? "Kayıt yok" : escHtml(perfVerdict(sc))} · <span class="p">+${r.d.plus}</span> <span class="m">−${r.d.minus}</span>${r.d.late ? " · " + r.d.late + " geç" : ""}${r.d.worst ? " · zayıf: " + escHtml(r.d.worst.name) : ""}</span></span>
-          <span class="pf-score" style="color:${perfScoreColor(sc)}">${sc == null ? "—" : sc}</span>
+          <span class="pf-mid"><span class="pf-name">${escHtml(r.w.name)}</span><span class="pf-meta">${sc == null ? "Kayıt yok" : escHtml(perfVerdict(sc, r.w.id))} · <span class="p">+${r.d.plus}</span> <span class="m">−${r.d.minus}</span>${r.d.late ? " · " + r.d.late + " geç" : ""}${r.d.worst ? " · zayıf: " + escHtml(r.d.worst.name) : ""}</span></span>
+          <span class="pf-score" style="color:${perfScoreColor(sc, r.w.id)}">${sc == null ? "—" : sc}</span>
           <span class="pf-rep-diff">${perfDiffHtml(sc, r.d.prev)}</span>
         </button>`;
       }).join("");
@@ -30716,7 +30745,7 @@ service cloud.firestore {
         ["❌", "Gelmeme", "Planlı olup gelinmeyen her gün en az " + limits.missFloor + " puan düşer."],
         ["📝", "Talepler", "Ayda " + limits.requests + " talep ücretsiz; sonrakilerin her biri " + limits.reqCost + " puan."],
         ["➕", "Fazla mesai", fm + "; kalan saat başına +" + limits.otPerHour + " (en çok +" + limits.otCap + ")."],
-        ["🤝", "Yardıma gelme", "Her yardım kaydı +" + getHelpVisitPoints() + " puan."],
+        ["🤝", "Yardıma gelme", "Her yardım kaydı +" + getHelpVisitPoints(perfRulesUid || undefined) + " puan."],
       ];
       const summaryHtml = `<div class="pr-intro">Her personelin aylık puanı <b>100</b> ile başlar. Aşağıdaki kurallar puanı düşürür ya da artırır; değerlendirme artı/eksileri de eklenir.</div>
         <div class="pr-sum">${summary.map(([ic, t, d]) => `<div class="pr-sum-row"><span class="pr-ic">${ic}</span><div><b>${escHtml(t)}</b><small>${escHtml(d)}</small></div></div>`).join("")}</div>`;
@@ -30755,20 +30784,19 @@ service cloud.firestore {
             perfField("perf-ot-recover-min", "Telafi oranı", limits.otRecoverMin, 0, 240, "dk", 1, "Kaç dakika fazla mesai 1 ceza puanını siler. 0 = telafi kapalı.")
             + perfField("perf-ot-per-hour", "Fazla mesai artısı", limits.otPerHour, 0, 10, "puan", "0.1", "Telafiden sonra kalan her fazla mesai saati için eklenen puan.")
             + perfField("perf-ot-cap", "Artı puan sınırı", limits.otCap, 0, 20, "puan", 1, "Fazla mesaiden ayda en fazla eklenebilecek puan.")
-            + (staffMode ? "" : perfField("perf-help-pts", "Yardıma gelme", getHelpVisitPoints(), 1, 20, "puan", 1, "Vardiya dışında yardıma gelen personele her kayıt için eklenen puan.")))}
-          ${staffMode ? "" : `
-          <div class="perf-rule-group pr-grp pf-crit-group">
+            + perfField("perf-help-pts", "Yardıma gelme", getHelpVisitPoints(perfRulesUid || undefined), 1, 20, "puan", 1, staffMode ? "Yalnız bu personelin yardım kayıtlarına varsayılan puan." : "Vardiya dışında yardıma gelen personele her kayıt için eklenen puan."))}
+          ${staffMode ? "" : `<div class="perf-rule-group pr-grp pf-crit-group">
             <div class="perf-rule-title">🏷️ Değerlendirme kriterleri</div>
             <div class="pr-hint">Elle artı/eksi verirken seçilen başlıklar. Adını ve açıklamasını değiştirebilir, ↑ ↓ ile sıralayabilir, × ile silebilirsiniz. Eski kayıtlar verildiği andaki adıyla kalır.</div>
             <div id="perf-crit-rows">${getPerfCrits().map(perfCritRowHtml).join("")}</div>
             <button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="perfCritAddRow()">+ Kriter ekle</button>
-          </div>
-          <div class="perf-rule-group pr-grp pf-grade-group">
-            <div class="perf-rule-title">🎖️ Dereceler</div>
-            <div class="pr-hint">Her satır: bu puan ve üstü bu isimle gösterilir. En alttaki satır her zaman 0'dan başlar. Örn. 0 · Zayıf, 50 · Orta, 80 · Çok iyi.</div>
-            <div id="perf-grades-rows">${perfGradeRowsHtml()}</div>
-            <button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="perfGradeAddRow()">+ Derece ekle</button>
           </div>`}
+          <div class="perf-rule-group pr-grp pf-grade-group">
+            <div class="perf-rule-title">🎖️ Dereceler${staffMode ? " (bu personel)" : ""}</div>
+            <div class="pr-hint">${staffMode ? "Yalnız bu personelin puanında kullanılan derece adları ve eşikleri. Boş bırakılmaz; şirketle aynı kaydedilirse özel kural sayılmaz." : "Her satır: bu puan ve üstü bu isimle gösterilir. En alttaki satır her zaman 0'dan başlar. Örn. 0 · Zayıf, 50 · Orta, 80 · Çok iyi."}</div>
+            <div id="perf-grades-rows">${perfGradeRowsHtml(perfRulesUid || undefined)}</div>
+            <button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="perfGradeAddRow()">+ Derece ekle</button>
+          </div>
         </div>
         <div class="pr-save"><button type="button" class="btn btn-primary" onclick="savePerfLimits()">${staffMode ? "Bu personel için kaydet" : "Kuralları kaydet"}</button></div>`;
     }
@@ -30790,9 +30818,9 @@ service cloud.firestore {
       adjPlus: "Elle verilen artılar (yardım dahil)",
       adjMinus: "Elle yazılan eksiler",
     };
-    function perfNextGradeText(score) {
+    function perfNextGradeText(score, uid) {
       if (score == null) return "";
-      const g = getPerfGrades();
+      const g = getPerfGrades(uid);
       const up = g.filter(x => x.min > score).sort((a, b) => a.min - b.min)[0];
       return up ? `«${up.name}» derecesine ${up.min - score} puan kaldı` : "En yüksek derecede";
     }
@@ -30805,14 +30833,15 @@ service cloud.firestore {
       return parts.join(" · ");
     }
     function perfScoreHeadHtml(s, title) {
-      const color = perfScoreColor(s.score);
+      const uid = s && s.w && s.w.id;
+      const color = perfScoreColor(s.score, uid);
       const pct = Math.max(0, Math.min(100, s.score || 0));
       return `<div class="pfs-head">
           <div class="pfs-num" style="color:${color}">${s.score == null ? "—" : s.score}<small>/100</small></div>
           <div class="pfs-txt">
             <div class="pfs-title">${escHtml(title)}</div>
-            <div class="pfs-grade" style="color:${color}">${escHtml(perfVerdict(s.score))}</div>
-            <div class="pfs-next">${escHtml(s.score == null ? "Bu ay henüz kayıt yok" : perfNextGradeText(s.score))}</div>
+            <div class="pfs-grade" style="color:${color}">${escHtml(perfVerdict(s.score, uid))}</div>
+            <div class="pfs-next">${escHtml(s.score == null ? "Bu ay henüz kayıt yok" : perfNextGradeText(s.score, uid))}</div>
           </div>
         </div>
         <div class="pf-meter lg"><i style="width:${pct}%;background:${color};color:${color}"></i></div>
@@ -30827,7 +30856,7 @@ service cloud.firestore {
       let h = row("Başlangıç", "Her ay 100 puanla başlanır", null, "base").replace('<span class="pfs-pts" style="color:var(--text)"></span>', '<span class="pfs-pts">100</span>');
       if (!cuts.length) h += row("Değişiklik yok", "Bu ay puanı etkileyen bir durum olmadı", 0);
       minus.concat(plus).forEach(c => { h += row(c.label, [PERF_CUT_EXPLAIN[c.id], c.detail].filter(Boolean).join(" · "), Math.round(c.points)); });
-      h += `<div class="pfs-row total"><div class="pfs-row-t"><b>Ay puanı</b><small>0 ile 150 arasında tutulur</small></div><span class="pfs-pts" style="color:${perfScoreColor(s.score)}">${s.score}</span></div>`;
+      h += `<div class="pfs-row total"><div class="pfs-row-t"><b>Ay puanı</b><small>0 ile 150 arasında tutulur</small></div><span class="pfs-pts" style="color:${perfScoreColor(s.score, s && s.w && s.w.id)}">${s.score}</span></div>`;
       return `<div class="pfs-break">${h}</div>`;
     }
     function perfDetailView(s, year, month, edit) {
@@ -30895,7 +30924,7 @@ service cloud.firestore {
       if (!rows.length) return html + `<div class="pf-empty" style="margin-top:12px;">Bu ay personel yok.</div>`;
       html += `<div class="pf-section">Personel · puana göre sıralı</div><div class="pf-list">`;
       rows.forEach(s => {
-        const color = perfScoreColor(s.score);
+        const color = perfScoreColor(s.score, s.w.id);
         const wc = s.w.color || "#5b9cf6";
         const pc = (s.manual || []).filter(m => m.sign > 0).length;
         const mc = (s.manual || []).filter(m => m.sign < 0).length;
@@ -30906,7 +30935,7 @@ service cloud.firestore {
           <span class="pf-av${lpAvCls(s.w)}" style="--c:${wc}">${escHtml(perfInitials(s.w.name))}</span>
           <span class="pf-mid">
             <span class="pf-name">${escHtml(s.w.name)}</span>
-            <span class="pf-meta">${s.score == null ? "Bu ay kayıt yok" : escHtml(perfVerdict(s.score) + " · " + perfCameLine(s))}${tags}</span>
+            <span class="pf-meta">${s.score == null ? "Bu ay kayıt yok" : escHtml(perfVerdict(s.score, s.w.id) + " · " + perfCameLine(s))}${tags}</span>
             <span class="pf-meter"><i style="width:${Math.max(0, Math.min(100, s.score || 0))}%;background:${color};color:${color}"></i></span>
           </span>
           <span class="pf-score" style="color:${color}">${s.score == null ? "—" : s.score}</span>
@@ -34536,6 +34565,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     function refreshTrHolidayShiftViews() {
       if (currentPage === "shifts" && typeof renderShiftPlanPage === "function") renderShiftPlanPage();
       if (currentPage === "my-shifts" && typeof renderMyShiftsPage === "function") renderMyShiftsPage();
+      try { if (currentPage === "month") renderMonthPage(); else if (currentPage === "today") renderTodayPage(); } catch (e) {}
     }
 
     function getTrReferenceHolidayRows() {
@@ -36256,7 +36286,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     /** Yardım puanını performansa yazar (onay beklemeden). */
     async function writeHelpVisitPerf(r, bySelf) {
       const hk = String(r.dateKey || "").slice(0, 10) || todayKey();
-      const hp = Math.max(1, Math.min(20, Math.round(Number(r.pts != null ? r.pts : getHelpVisitPoints())) || PERF_HELP_PTS));
+      const hp = Math.max(1, Math.min(20, Math.round(Number(r.pts != null ? r.pts : getHelpVisitPoints(r.userId))) || PERF_HELP_PTS));
       r.pts = hp;
       const entry = {
         id: "pa" + genId(), sign: 1, crit: "yardim", pts: hp,
@@ -36275,7 +36305,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       try {
         for (const r of pend) {
           r.status = "approved"; r.autoApproved = true; r.resolvedAt = new Date().toISOString();
-          if (r.pts == null) r.pts = getHelpVisitPoints();
+          if (r.pts == null) r.pts = getHelpVisitPoints(r.userId);
           try { await writeHelpVisitPerf(r, true); r.perfOk = true; await fsSetDoc("requests", r.id, r); } catch (e) { console.warn("help auto", e); }
         }
         localCacheSave();
@@ -36292,7 +36322,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         branchId: normalizeUserBranchId(user),
         status: "approved",
         autoApproved: true,
-        pts: getHelpVisitPoints(),
+        pts: getHelpVisitPoints(user.id),
         resolvedAt: new Date().toISOString(),
         dateKey,
         time: timeHHMM,
@@ -36356,7 +36386,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       if (!r) { showToast("Kayıt bulunamadı", "warn"); return; }
       const w = (DB.users || []).find(u => u.id === r.userId);
       const st = r.startTime || r.time || "";
-      const pts = r.pts != null ? r.pts : getHelpVisitPoints();
+      const pts = r.pts != null ? r.pts : getHelpVisitPoints(r.userId);
       openModal("Yardım kaydını düzenle", `
         <div style="font-size:13px;color:var(--text2);margin-bottom:12px;">${escHtml(w?.name || "Personel")} · ${escHtml(fmtDateTR(r.dateKey) || r.dateKey || "")}</div>
         <div class="two-col gap-10">
@@ -36456,13 +36486,13 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
     }
     function openApproveHelpModal(r) {
       const worker = (DB.users || []).find(u => u.id === r.userId);
-      const pts = r.pts != null ? r.pts : getHelpVisitPoints();
+      const pts = r.pts != null ? r.pts : getHelpVisitPoints(r.userId);
       openModal("Yardım kaydını onayla", `
         <div style="font-size:13px;font-weight:600;margin-bottom:6px;">${escHtml(worker?.name || "Personel")} · ${escHtml(fmtDateTR(r.dateKey) || r.dateKey || "")}</div>
         <div class="req-detail" style="margin-bottom:10px;">Giriş: <b>${escHtml(r.startTime || r.time || "—")}</b>${r.endTime ? " · Bitiş: <b>" + escHtml(r.endTime) + "</b> (" + escHtml(helpVisitHoursText(r)) + ")" : " · Bitiş henüz yok"}</div>
         ${r.endTime ? "" : `<div class="field"><label>Bitiş saati (isteğe bağlı)</label><input type="time" id="help-appr-end" value=""/></div>`}
         <div class="field"><label>Verilecek artı puan</label><input type="number" id="help-appr-pts" min="1" max="20" step="1" value="${pts}"/>
-        <div style="font-size:10px;color:var(--text3);margin-top:6px;">Varsayılan ${getHelpVisitPoints()} puan (Performans › kurallardan değişir). Ücrete etkisi yoktur.</div></div>
+        <div style="font-size:10px;color:var(--text3);margin-top:6px;">Varsayılan ${getHelpVisitPoints(r.userId)} puan (Performans › kurallardan değişir). Ücrete etkisi yoktur.</div></div>
       `, () => {
         const p = Math.round(Number(document.getElementById("help-appr-pts")?.value));
         if (!Number.isFinite(p) || p < 1 || p > 20) { showToast("Puan 1–20 arası olmalı", "warn"); return false; }
@@ -41660,7 +41690,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
       } else if (r.type === "help_visit") {
         const hrs = helpVisitHoursText(r);
         detailHtml = `<div class="req-detail">🤝 <b>${escHtml(fmtDateTR(r.dateKey) || r.dateKey || "")}</b>${helpVisitRangeText(r) ? " · " + escHtml(helpVisitRangeText(r)) : ""}${hrs ? " · <b>" + escHtml(hrs) + "</b>" : ""} — vardiya dışında yardıma geldi</div>`;
-        detailHtml += `<div class="req-detail" style="color:var(--text3);">${r.cancelled ? "İptal edildi, puan geri alındı." : r.status === "approved" ? "Verilen puan: +" + (r.pts != null ? r.pts : getHelpVisitPoints()) + (r.editedAt ? " · düzenlendi" : "") : "Onaylanırsa performansa artı puan (Yardıma gelme) yazılır; ücrete etkisi yok."}</div>`;
+        detailHtml += `<div class="req-detail" style="color:var(--text3);">${r.cancelled ? "İptal edildi, puan geri alındı." : r.status === "approved" ? "Verilen puan: +" + (r.pts != null ? r.pts : getHelpVisitPoints(r.userId)) + (r.editedAt ? " · düzenlendi" : "") : "Onaylanırsa performansa artı puan (Yardıma gelme) yazılır; ücrete etkisi yok."}</div>`;
         if (!showActions && r.userId === currentUser?.id && !r.endTime && r.status !== "rejected") {
           detailHtml += `<div class="req-actions"><button type="button" class="btn btn-primary btn-sm" onclick="endHelpVisit('${escHtml(r.id)}')">Yardımı bitir</button></div>`;
         }
@@ -41818,7 +41848,7 @@ body { margin:0; background:#eee; font-family:Georgia,"Times New Roman",serif; }
         applyApprovedLeaveRange(r.userId, r.leaveTypeId || "annual", r.startDate, r.endDate, leavePay);
       } else if (r.type === "help_visit") {
         const hk = String(r.dateKey || "").slice(0, 10) || todayKey();
-        const hp = Math.max(1, Math.min(20, Math.round(Number(r.pts != null ? r.pts : getHelpVisitPoints())) || PERF_HELP_PTS));
+        const hp = Math.max(1, Math.min(20, Math.round(Number(r.pts != null ? r.pts : getHelpVisitPoints(r.userId))) || PERF_HELP_PTS));
         r.pts = hp;
         const entry = {
           id: "pa" + genId(), sign: 1, crit: "yardim", pts: hp,
@@ -54218,6 +54248,42 @@ html[data-font="pixel"] #app-screen#app-screen#app-screen .lp-rows[data-stx="sho
 .pr-who select { flex: 1; min-width: 180px; background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; color: var(--text); padding: 8px 10px; font-size: 13px; }
 .pr-who small { font-size: 11.5px; color: var(--text3); line-height: 1.45; }
 .pr-who .btn { align-self: flex-start; }
+
+/* ═══ 1.1.45: daha ince gün satırları ═══ */
+#app-screen#app-screen#app-screen .lp-rows .day-row { margin-bottom: 2px !important; }
+#app-screen#app-screen#app-screen .lp-rows .drc { min-height: 20px; }
+@media (min-width: 901px) {
+  #app-screen#app-screen#app-screen .lp-rows .day-row {
+    padding: 2px 8px !important; min-height: 32px !important; max-height: none !important;
+  }
+  #app-screen#app-screen#app-screen .lp-rows .day-divider { height: 22px !important; }
+  #app-screen#app-screen#app-screen .lp-rows .drc { padding: 0 8px; }
+  #app-screen#app-screen#app-screen .lp-rows .day-hours { font-size: 13px !important; }
+}
+@media (max-width: 640px) {
+  #app-screen#app-screen#app-screen .lp-rows .day-row.day-row { padding: 4px 8px !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-num { width: 34px !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-num-n { font-size: 14px !important; line-height: 1.05 !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-num-d { font-size: 8px !important; margin-top: 0 !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-tags { margin-top: 2px !important; gap: 4px !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .drc-s { margin-top: 2px !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-divider { min-height: 18px; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-hours { font-size: 12px !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-earn { font-size: 10.5px !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row .shift-time-block { font-size: 11px !important; }
+  #app-screen#app-screen#app-screen .lp-rows .day-row :is(.day-row-pill, .day-status-pill) { font-size: 8.5px !important; padding-top: 1px; padding-bottom: 1px; }
+}
+#app-screen#app-screen#app-screen .lp-rows .day-row.day-row-empty {
+  padding-top: 3px !important; padding-bottom: 3px !important;
+  min-height: 38px !important; max-height: 40px !important;
+}
+@media (max-width: 640px) {
+  #app-screen#app-screen#app-screen .lp-rows .day-row .day-tags { flex-wrap: wrap !important; overflow: visible !important; }
+}
+
+#app-screen#app-screen#app-screen .lp-rows .day-row-empty .day-tags--empty { display: none !important; }
+#app-screen#app-screen#app-screen .lp-rows .day-row-empty .day-content { line-height: 1.2; }
+#app-screen#app-screen :is(#month-days, #today-recent)[data-mrs="card"] .day-row.day-row { margin: 2px 0 !important; border-radius: 10px !important; }
 
 </style>
 </body>
