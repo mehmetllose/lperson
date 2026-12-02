@@ -3,8 +3,9 @@
     "apkUrl":  "https://lperson.web.app/lperson-latest.apk",
     "notes":  "## Herkes\n- Ay Görünümü ve Bugün satırları sadeleşti: daha ince, durum süre yanında küçük yazı.\n- Uygulama ikonuna 6 yeni seçenek: Neon, Gün batımı, Minimal çizgi, Altın, Pastel, Retro dalga.\n## Patron\n- Satır, etiket ve durum ayarlarının hepsi yeni sade görünümle çalışır.\n",
     "publishedAt":  "2026-12-02T11:18:08.9375572Z",
-    "webVersion":  "1.1.46",
-    "webNotes":  "## Herkes\n- Ay Görünümü ve Bugün satırları sadeleşti: daha ince, durum süre yanında küçük yazı.\n- Uygulama ikonuna 6 yeni seçenek: Neon, Gün batımı, Minimal çizgi, Altın, Pastel, Retro dalga.\n## Patron\n- Satır, etiket ve durum ayarlarının hepsi yeni sade görünümle çalışır.\n",
+    "minNativeCode":  134,
+    "webVersion":  "1.1.47",
+    "webNotes":  "## Herkes\n- Uygulama daha hızlı açılıyor ve daha az veri kullanıyor.\n## Patron\n- Ana ekran sunucudan tekrar tekrar veri çekmeden canlı güncelleniyor.\n",
     "webManifest":  "https://lperson.web.app/ota/manifest.json",
-    "minNativeCode":  134
+    "webPublishedAt":  "2026-12-02T18:38:25.3800669Z"
 }
