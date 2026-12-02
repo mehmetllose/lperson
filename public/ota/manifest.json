@@ -1,8 +1,8 @@
 {
- "version": "1.1.45",
+ "version": "1.1.46",
  "minNativeCode": 134,
  "base": "https://lperson.web.app/",
- "builtAt": "2026-12-02T10:52:18.949Z",
+ "builtAt": "2026-12-02T11:17:47.036Z",
  "files": [
   {
    "p": "app-icons/app-icon-dark.png",
@@ -15,14 +15,44 @@
    "size": 15235
   },
   {
+   "p": "app-icons/app-icon-gold.png",
+   "md5": "63353429a0216c69b1d5a7f1daa896de",
+   "size": 16387
+  },
+  {
+   "p": "app-icons/app-icon-line.png",
+   "md5": "5948d57bef151c6d6e85ee80da59e666",
+   "size": 16153
+  },
+  {
+   "p": "app-icons/app-icon-neon.png",
+   "md5": "dc309471c93575a347b7ecf20427ab9e",
+   "size": 19041
+  },
+  {
    "p": "app-icons/app-icon-nobg.png",
    "md5": "208c48a59cf883af0d147a35eb99e78b",
    "size": 16790
   },
   {
+   "p": "app-icons/app-icon-pastel.png",
+   "md5": "a20f3ed389d03bc3329fa8562593678e",
+   "size": 14190
+  },
+  {
    "p": "app-icons/app-icon-pixel.png",
    "md5": "b44826e4e6829ed6d73e31d4015c7868",
    "size": 8706
+  },
+  {
+   "p": "app-icons/app-icon-retro.png",
+   "md5": "1447b687340ed6692fce692bbdca8f24",
+   "size": 22473
+  },
+  {
+   "p": "app-icons/app-icon-sunset.png",
+   "md5": "d0e54f2cb42d70f7288f33792bb90485",
+   "size": 14321
   },
   {
    "p": "apple-touch-icon.png",
@@ -109,8 +139,8 @@
   },
   {
    "p": "index.html",
-   "md5": "685f7adb96c36c1c8d3dded582c1b487",
-   "size": 2687057
+   "md5": "1ff83649e72eb1e725969d4da107bbdf",
+   "size": 2703500
   },
   {
    "p": "intro/dash.png",

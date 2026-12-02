@@ -10330,7 +10330,7 @@
 
   <!-- Firebase SDK: ağ bekletmesin diye dinamik yüklenir -->
   <script>
-    const APP_VERSION_FALLBACK = "1.1.45"; // release.ps1 tarafından otomatik güncellenir
+    const APP_VERSION_FALLBACK = "1.1.46"; // release.ps1 tarafından otomatik güncellenir
     /** Çalışan web paketinin sürümü (OTA ile APK'dan yeni olabilir). */
     const APP_WEB_VERSION = APP_VERSION_FALLBACK;
     const APP_VERSION = (function () {
@@ -20852,6 +20852,13 @@ service cloud.firestore {
     const LP_APP_ICONS = [
       { id: "default", name: "Varsayılan" },
       { id: "dark", name: "Karanlık" },
+      // 1.1.46: yeni APK (ikon API 2) ile gelen seçenekler; eski APK'da yalnız ilk ikisi görünür
+      { id: "neon", name: "Neon" },
+      { id: "sunset", name: "Gün batımı" },
+      { id: "line", name: "Minimal çizgi" },
+      { id: "gold", name: "Altın" },
+      { id: "pastel", name: "Pastel" },
+      { id: "retro", name: "Retro dalga" },
     ];
     const LP_APP_ICON_PREF = "ct_ui_prefs_appicon";
     /** Eski APK (ikon API 1) yalnız Varsayılan / Karanlık destekler */
@@ -27396,12 +27403,12 @@ service cloud.firestore {
       const dayTags = [];
       if (lt) {
         dayTags.push(dayRowPill(lt.label, (lt.color || "#f472b6") + "22", lt.color || "#f472b6", "", lt.icon || "🌴"));
-        if (leavePayEarnUi > 0) {
+        if (leavePayEarnUi > 0 && hours > 0) { // 1.1.46: çalışılmayan izin gününde tutar zaten sağda; tekrar gösterme
           dayTags.push(`<span class="day-row-pill dr-mid earn-mask-touch" data-ic="💰" style="background:#EDE9FE;color:#6D28D9;--pc:#6D28D9;" onclick="event.stopPropagation()" ondblclick="toggleEarnMask(event)" title="Çift tıkla: gizle">+İzin ${fmtEarnUi(leavePayEarnUi, cur)}</span>`);
         }
       } else if (isWeeklyOff) {
         dayTags.push(dayRowPill("Haftalık İzin", "#FEF3C7", "#d97706", "dr-mid", "🏖"));
-        if (tatilEarnUi > 0) {
+        if (tatilEarnUi > 0 && hours > 0) {
           dayTags.push(`<span class="day-row-pill dr-mid earn-mask-touch" data-ic="💰" style="background:#CCFBF1;color:#0F766E;--pc:#0F766E;" onclick="event.stopPropagation()" ondblclick="toggleEarnMask(event)" title="Çift tıkla: gizle">+Tatil ${fmtEarnUi(tatilEarnUi, cur)}</span>`);
         }
       }
@@ -27424,7 +27431,8 @@ service cloud.firestore {
         contentHtml += `<span style="font-size:11px;color:var(--text3);font-style:italic;">Kayıt yok</span>`;
       }
 
-      const statusPill = dayStatus && !isFuture && dayStatus.status !== "done"
+      // 1.1.46: kayıtsız günde "Eksik Kayıt" zaten ortada yazıyor; sağda tekrar etme
+      const statusPill = dayStatus && !isFuture && dayStatus.status !== "done" && !(dayStatus.status === "missing" && !filledShifts.length)
         ? dayStatusPillHtml(dayStatus) : "";
       const tagsHtml = dayTags.length
         ? `<div class="day-tags">${dayTags.join("")}</div>`
@@ -54285,6 +54293,104 @@ html[data-font="pixel"] #app-screen#app-screen#app-screen .lp-rows[data-stx="sho
 #app-screen#app-screen#app-screen .lp-rows .day-row-empty .day-content { line-height: 1.2; }
 #app-screen#app-screen :is(#month-days, #today-recent)[data-mrs="card"] .day-row.day-row { margin: 2px 0 !important; border-radius: 10px !important; }
 
+/* ═══ 1.1.46: sade ve sıkı gün satırları (Ay Görünümü + Bugün) — tek satır hissi, durum satır içinde ═══ */
+html body #app-screen#app-screen#app-screen .lp-rows { --r46-hair: color-mix(in srgb, var(--text) 10%, transparent); --r46-hw: 50px; --r46-ew: 54px; border-top: 0 !important; }
+html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows { --r46-hw: 78px; --r46-ew: 74px; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row.day-row {
+  display: grid !important; grid-template-columns: 28px minmax(0, 1fr) auto !important; grid-template-rows: auto !important; grid-auto-rows: auto !important;
+  column-gap: 8px !important; row-gap: 2px !important; align-items: center !important; align-content: center !important;
+  padding: 3px 6px 3px 9px !important; margin: 0 !important; min-height: 28px !important; max-height: none !important; height: auto !important;
+  border: 0 !important; border-bottom: 1px solid var(--r46-hair) !important; border-radius: 0 !important;
+  background: transparent !important; background-image: none !important; box-shadow: none !important; animation: none !important; box-sizing: border-box !important;
+}
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row.today { background: color-mix(in srgb, var(--accent) 7%, transparent) !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row.leave-framed:not(.today) { background: color-mix(in srgb, var(--dr-c, #a855f7) 5%, transparent) !important; }
+/* sol ince renk şeridi (varsayılan / neon) */
+html body #app-screen#app-screen#app-screen .lp-rows:not([data-mrs="card"]):not([data-mrs="pill"]):not([data-mrs="minimal"]):not([data-mrs="grad"]) .day-row.day-row.dr-lined { box-shadow: inset 2px 0 0 var(--dr-c) !important; }
+html body #app-screen#app-screen#app-screen .lp-rows[data-mrs="bar"] .day-row.day-row.dr-lined { box-shadow: inset 3px 0 0 var(--dr-c) !important; background: color-mix(in srgb, var(--dr-c) 4%, transparent) !important; }
+html body #app-screen#app-screen#app-screen .lp-rows[data-mrs="neon"] .day-row.day-row.dr-lined { box-shadow: inset 2px 0 0 var(--dr-c), inset 7px 0 7px -7px var(--dr-c) !important; }
+html body #app-screen#app-screen#app-screen .lp-rows[data-mrs="card"] .day-row.day-row.day-row { border-bottom: 0 !important; border-radius: 8px !important; margin: 0 0 2px !important; background: color-mix(in srgb, var(--text) 3%, transparent) !important; }
+html body #app-screen#app-screen#app-screen .lp-rows[data-mrs="card"] .day-row.day-row.dr-lined { background: color-mix(in srgb, var(--dr-c) 7%, transparent) !important; }
+html body #app-screen#app-screen#app-screen .lp-rows[data-mrs="grad"] .day-row.day-row.dr-lined { border-bottom: 0 !important; background-image: linear-gradient(90deg, color-mix(in srgb, var(--dr-c) 70%, transparent), transparent 70%) !important; background-size: 100% 1px !important; background-position: 0 100% !important; background-repeat: no-repeat !important; }
+html body #app-screen#app-screen#app-screen .lp-rows[data-mrs="minimal"] .day-row.day-row.dr-lined .day-num-n { color: var(--dr-c) !important; }
+html body #app-screen#app-screen#app-screen .lp-rows[data-mrs="pill"] .day-row.day-row .day-num { border-radius: 6px !important; padding: 2px 0 !important; box-shadow: none !important; }
+html body #app-screen#app-screen#app-screen .lp-rows[data-mrs="pill"] .day-row.day-row.dr-lined .day-num { background: color-mix(in srgb, var(--dr-c) 18%, transparent) !important; }
+/* tarih */
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-num { grid-column: 1 !important; grid-row: 1 / span 2 !important; width: 28px !important; min-width: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; align-self: center !important; gap: 1px !important; background-color: transparent; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-num-n { font-size: 13px !important; line-height: 1 !important; margin: 0 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-num-d { font-size: 7.5px !important; line-height: 1 !important; margin: 0 !important; opacity: .65; letter-spacing: 0 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-divider { display: none !important; }
+/* etiket satırı yoksa tek ızgara satırı (boş 2. satır yükseklik eklemesin) */
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row:not(:has(.day-content:not(:empty) ~ .day-tags:not(.day-tags--empty))) :is(.day-num, .day-right) { grid-row: 1 !important; }
+/* orta: saatler + etiketler */
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-content { grid-column: 2 !important; grid-row: 1 !important; min-width: 0 !important; max-width: none !important; flex: none !important; margin: 0 !important; padding: 0 !important; display: flex !important; align-items: center !important; gap: 6px !important; line-height: 1.15 !important; overflow: hidden; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-content:empty { display: none !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-content > span[style*="italic"] { font-size: 10px !important; opacity: .7; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .dr-missing-tx { font-size: 10px !important; white-space: nowrap !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-content-times { display: block !important; margin: 0 !important; min-width: 0; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-shifts-row { display: flex !important; flex-wrap: wrap !important; flex-direction: row !important; column-gap: 8px !important; row-gap: 1px !important; align-items: center !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .shift-time-block { display: inline-flex !important; flex-direction: row !important; flex-wrap: wrap !important; align-items: baseline !important; gap: 0 !important; font-size: 11px !important; line-height: 1.15 !important; white-space: nowrap !important; margin: 0 !important; padding: 0 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .shift-t-arr { display: inline !important; font-size: 0 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .shift-t-arr::after { content: "–"; font-size: 10px; opacity: .45; margin: 0 2px; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .shift-t-sep { display: none !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row :is(.shift-t-in, .shift-t-out) { display: inline !important; margin: 0 !important; line-height: inherit !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-tags { grid-column: 2 !important; grid-row: 2 !important; justify-self: start !important; display: flex !important; flex-wrap: wrap !important; gap: 2px 7px !important; margin: 0 !important; padding: 0 !important; max-width: 100% !important; overflow: visible !important; min-width: 0; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-content:empty ~ .day-tags { grid-row: 1 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-tags--empty { display: none !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-row-pill { font-size: 8.5px !important; line-height: 13px !important; padding: 0 3px !important; margin: 0 !important; max-width: none !important; white-space: nowrap !important; box-shadow: none !important; font-weight: 600 !important; letter-spacing: 0 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows[data-mtag="line"] .day-row.day-row .day-row-pill { padding: 0 !important; border-bottom-width: 1px !important; border-bottom-color: color-mix(in srgb, currentColor 45%, transparent) !important; }
+html body #app-screen#app-screen#app-screen .lp-rows[data-mtag="plain"] .day-row.day-row .day-row-pill { padding: 0 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-row-pill[data-ic]::before { margin-right: 2px !important; }
+/* sağ: [durum] süre | ücret — hizalı sütunlar, durum satır içinde küçük yazı */
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-right { grid-column: 3 !important; grid-row: 1 / span 2 !important; display: flex !important; align-items: center !important; justify-content: flex-end !important; align-self: center !important; flex: none !important; margin: 0 !important; padding: 0 !important; gap: 0 !important; max-width: none !important; min-width: 0 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-right > div:not(.drc-grid) { display: none !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .drc-grid { display: grid !important; grid-template-columns: auto minmax(var(--r46-hw), max-content) minmax(var(--r46-ew), max-content) !important; grid-template-areas: "s h e" !important; align-items: center !important; column-gap: 0 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .drc { display: flex !important; align-items: center !important; min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 0 0 7px !important; border: 0 !important; grid-row: 1 !important; white-space: nowrap !important; min-width: 0 !important; justify-self: stretch !important; box-sizing: border-box !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .drc-s { grid-area: s !important; justify-content: flex-end !important; padding: 0 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .drc-h { grid-area: h !important; justify-content: flex-end !important; padding-right: 7px !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .drc-e { grid-area: e !important; justify-content: flex-end !important; border-left: 1px solid var(--r46-hair) !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .drc-grid.no-st .drc-s { display: none !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-hours { font-size: 12px !important; line-height: 1.1 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-earn { font-size: 10.5px !important; line-height: 1.1 !important; opacity: .9; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-status-pill { font-size: 8.5px !important; line-height: 13px !important; padding: 0 3px !important; margin: 0 !important; max-width: none !important; white-space: nowrap !important; box-shadow: none !important; letter-spacing: 0 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows:is([data-tag="line"], [data-tag="plain"]) .day-row.day-row .day-status-pill { background: transparent !important; border: 0 !important; padding: 0 !important; border-radius: 0 !important; }
+html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-status-pill .st-ic { margin-right: 2px !important; font-size: 9px; }
+html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row :is(.day-row-pill, .day-status-pill) { font-size: 7.5px !important; }
+html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .shift-time-block { font-size: 10px !important; }
+/* telefon + piksel yazı: yer dar → durum süre sütununun hemen altında küçük yazı (ayrı satır/kutu yok) */
+@media (max-width: 699px) {
+  html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .drc-grid { grid-template-columns: minmax(var(--r46-hw), max-content) var(--r46-ew) !important; grid-template-areas: "h e" "s e" !important; row-gap: 1px !important; }
+  html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .drc-h { grid-row: 1 !important; }
+  html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .drc-s { grid-row: 2 !important; padding-right: 7px !important; }
+  html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .drc-e { grid-row: 1 / span 2 !important; align-self: stretch !important; }
+  html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-hours { font-size: 11px !important; }
+  html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-earn { font-size: 10px !important; }
+}
+/* geniş ekran: etiketler saatlerin yanında, tek satır */
+@media (min-width: 700px) {
+  html body #app-screen#app-screen#app-screen .lp-rows { --r46-hw: 64px; --r46-ew: 84px; }
+  html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows { --r46-hw: 94px; --r46-ew: 104px; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row.day-row { grid-template-columns: 34px max-content minmax(0, 1fr) auto !important; column-gap: 14px !important; padding: 4px 10px 4px 12px !important; min-height: 32px !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-num { width: 34px !important; grid-row: 1 !important; flex-direction: row !important; align-items: baseline !important; justify-content: flex-start !important; gap: 4px !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-content { grid-column: 2 !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-tags { grid-column: 3 !important; grid-row: 1 !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-content:empty ~ .day-tags { grid-column: 2 / 4 !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-right { grid-column: 4 !important; grid-row: 1 !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-hours { font-size: 13px !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-earn { font-size: 12px !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .shift-time-block { font-size: 12px !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row :is(.day-row-pill, .day-status-pill) { font-size: 10px !important; line-height: 15px !important; }
+  html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row :is(.day-row-pill, .day-status-pill) { font-size: 8.5px !important; }
+}
+@media (max-width: 380px) {
+  html body #app-screen#app-screen#app-screen .lp-rows { --r46-hw: 46px; --r46-ew: 50px; }
+  html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows { --r46-hw: 72px; --r46-ew: 66px; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row.day-row { column-gap: 6px !important; padding-left: 7px !important; padding-right: 4px !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .shift-time-block { font-size: 10px !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-hours { font-size: 11px !important; }
+  html body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-earn { font-size: 10px !important; }
+  html[data-font="pixel"] body #app-screen#app-screen#app-screen .lp-rows .day-row.day-row .day-earn { font-size: 9.5px !important; }
+}
 </style>
 </body>
 
