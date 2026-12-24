@@ -1,0 +1,127 @@
+<!-- LP_UX8_V1: sürüm notu "sadece patron", sade vardiya dolgusu, ana ekran profil fotosu → Profilim, zil butonu, personel ⋯ menüsü her ekranda, sade takas butonu -->
+<style id="lp-ux8-css">
+  /* ── Vardiya kartı: sade, kartın kendi rengiyle dolgu (UX6 çizgili dolguyu ezer) ── */
+  .splan-cell-inner.lp-sp-live::before{
+    background: color-mix(in srgb, var(--lp-sp-c, var(--accent)) 16%, transparent) !important;
+    background-size: auto !important; animation: none !important;
+    box-shadow: inset -1.5px 0 0 color-mix(in srgb, var(--lp-sp-c, var(--accent)) 55%, transparent) !important;
+    transition: width 1.2s ease !important;
+  }
+  .splan-cell-inner.lp-sp-live.lp-sp-idle::before{ background: color-mix(in srgb, var(--lp-sp-c, var(--accent)) 8%, transparent) !important; box-shadow:none !important; }
+  .splan-cell-inner.lp-sp-live.lp-sp-done::before{ display:none !important; }
+
+  /* ── Vardiya planı: "Bildirim gönder" sadece zil ── */
+  #page-shifts .splan-ib[onclick*="sendPendingShiftPlanNotifs"]{ width:38px; height:38px; padding:0 !important; border-radius:10px !important; }
+  #page-shifts .splan-ib[onclick*="sendPendingShiftPlanNotifs"] .splan-ib-t{ display:none !important; }
+  #page-shifts .splan-ib[onclick*="sendPendingShiftPlanNotifs"] .splan-ib-n{ position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:99px; font-size:10px; line-height:18px; background:#ef4444; color:#fff; }
+
+  /* ── Personeller: ⋯ menüsü masaüstünde de ── */
+  #page-employees .emp-actions { flex-direction: row !important; flex-wrap: nowrap !important; align-items: center; gap: 6px; position: relative; flex-shrink: 0; }
+  #page-employees .emp-actions > .btn { width: auto !important; }
+  .lp-emp-more { display: inline-flex !important; align-items: center; justify-content: center; width: 38px; height: 34px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--bg3); color: var(--text); font-size: 18px; font-weight: 900; line-height: 1; cursor: pointer; padding: 0; }
+  .lp-emp-more[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+  .lp-emp-menu { display: none !important; position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 190px; flex-direction: column; gap: 2px; padding: 6px;
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+  .lp-emp-menu.open { display: flex !important; animation: lpEmpIn8 .14s ease; }
+  .lp-emp-menu.up { top: auto; bottom: calc(100% + 6px); }
+  @keyframes lpEmpIn8 { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  .lp-emp-menu .btn { width: 100% !important; justify-content: flex-start; text-align: left; border: 0 !important; background: none !important; padding: 10px 12px !important; font-size: 13px; border-radius: 8px; box-shadow: none !important; }
+  .lp-emp-menu .btn:hover, .lp-emp-menu .btn:active { background: var(--bg3) !important; }
+  .lp-emp-menu .lp-emp-danger { margin-top: 4px; border-top: 1px solid var(--border) !important; border-radius: 0 0 8px 8px; }
+
+  /* ── Personel vardiyaları: sade takas düğmesi, gün üstündeki ⇄ kareleri yok ── */
+  .my-shift-swap-btn { display: none !important; }
+  .lp-swap-bar { background: none !important; border: 0 !important; padding: 0 !important; margin: 0 0 10px !important; justify-content: flex-end; }
+  .lp-swap-bar .t { display: none !important; }
+  .lp-swap-bar .btn-swap { min-height: 0 !important; padding: 6px 12px !important; font-size: 12px !important; font-weight: 700; border-radius: 99px !important;
+    background: var(--bg3) !important; color: var(--text) !important; border: 1px solid var(--border) !important; box-shadow: none !important; }
+  .lp-swap-bar .btn-swap:hover { border-color: var(--accent) !important; color: var(--accent) !important; }
+
+  #db-avatar { cursor: pointer; }
+</style>
+<script>
+(function () {
+  "use strict";
+  // ── Sürüm notları: "Sadece patron" yalnız patron rolüne ──
+  try {
+    if (typeof filterWhatsNewItems === "function" && !filterWhatsNewItems.__lpux8) {
+      const f = function (items, ver) {
+        const isAdmin = currentUser?.role === "platformAdmin";
+        const isPatron = currentUser?.role === "patron";
+        return (items || []).filter(it => {
+          const a = wnAudienceFor(it, ver);
+          if (isAdmin) return a !== "off";
+          if (a === "off") return false;
+          if (a === "patron") return isPatron;
+          if (a === "staff") return !isPatron;
+          return true;
+        });
+      };
+      f.__lpux8 = true; window.filterWhatsNewItems = f;
+    }
+  } catch (e) {}
+
+  // ── Buton harf düzeltmesi simgeli butonların içini silmesin (ör. vardiya planı zil butonu) ──
+  try {
+    if (typeof applyButtonTitleCase === "function" && !applyButtonTitleCase.__lpux8) {
+      const orig = applyButtonTitleCase;
+      const f = function (root) {
+        const scope = root || document;
+        const keep = [];
+        try { scope.querySelectorAll("button.btn, button.quick-btn").forEach(el => { if (el.children.length) { keep.push([el, el.innerHTML]); } }); } catch (e) {}
+        const r = orig.apply(this, arguments);
+        keep.forEach(([el, html]) => { if (el.children.length === 0 && el.innerHTML !== html) el.innerHTML = html; });
+        return r;
+      };
+      f.__lpux8 = true; window.applyButtonTitleCase = f;
+    }
+  } catch (e) {}
+
+  // ── Vardiya kartı rengi → dolgu rengi ──
+  function spColor() {
+    try {
+      document.querySelectorAll(".splan-cell-inner.lp-sp-live").forEach(c => {
+        if (c.dataset.lpSpC) return;
+        const t = c.querySelector(".splan-cell-title");
+        const col = getComputedStyle(t || c).color || "";
+        if (col) { c.style.setProperty("--lp-sp-c", col); c.dataset.lpSpC = "1"; }
+      });
+    } catch (e) {}
+  }
+  const rs = window.renderShiftPlanPage;
+  if (typeof rs === "function" && !rs.__lpux8) {
+    const w = function () { const r = rs.apply(this, arguments); setTimeout(spColor, 30); setTimeout(spColor, 900); return r; };
+    w.__lpux8 = true; window.renderShiftPlanPage = w;
+  }
+  setInterval(spColor, 16000);
+
+  // ── Ana ekran profil fotosu: 1 dokunuş → Profilim, 5 hızlı dokunuş → gizli köşe ──
+  try {
+    if (typeof onDbAvatarSecretTap === "function" && !onDbAvatarSecretTap.__lpux8) {
+      let navT = 0;
+      const tap = function (e) {
+        clearTimeout(navT);
+        let opened = false;
+        try {
+          handleSecretFastTap("db-avatar", () => {
+            opened = true;
+            try { navigator.vibrate?.([20, 40, 20]); } catch (x) {}
+            try { showOwnerConfettiBurst(); } catch (x) {}
+            openStaffHiddenCorner();
+          }, e);
+        } catch (x) {}
+        if (!opened) navT = setTimeout(() => { try { navTo("profile"); } catch (x) {} }, 450);
+      };
+      tap.__lpux8 = true; window.onDbAvatarSecretTap = tap;
+      const fix = () => { const a = document.getElementById("db-avatar"); if (a && a.onclick && !a.onclick.__lpux8) a.onclick = tap; if (a) a.title = "Profilim (5 hızlı dokunuş: gizli köşe)"; };
+      ["renderDashboardPage", "renderPatronDashboard"].forEach(n => {
+        const rp = window[n];
+        if (typeof rp === "function" && !rp.__lpux8) { const w2 = function () { const r = rp.apply(this, arguments); try { fix(); } catch (x) {} return r; }; w2.__lpux8 = true; window[n] = w2; }
+      });
+      setTimeout(fix, 2500);
+    }
+  } catch (e) {}
+})();
+</script>
+<!-- /LP_UX8_V1 -->

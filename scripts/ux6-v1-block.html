@@ -1,0 +1,68 @@
+<!-- LP_UX6_V1: vardiya kartı arka plan dolması + personele QR giriş/çıkış bildirimi yok -->
+<style id="lp-ux6-css">
+  /* Eski çubuk ve "kaldı" satırı kaldırıldı: yazılar sıkışmasın */
+  #shift-plan-root .lp-sp-bar, #page-shifts .lp-sp-bar, #page-shifts .lp-sp-now { display:none !important; }
+  .splan-cell-inner.lp-sp-live{ isolation:isolate; }
+  .splan-cell-inner.lp-sp-live::before{
+    content:""; position:absolute; left:0; top:0; bottom:0; width:var(--lp-sp-p,0%);
+    z-index:-1; pointer-events:none; border-radius:inherit;
+    background:
+      repeating-linear-gradient(115deg, rgba(255,255,255,.07) 0 8px, rgba(255,255,255,0) 8px 18px),
+      linear-gradient(90deg, rgba(var(--lp-sp-rgb,250,204,21),.10), rgba(var(--lp-sp-rgb,250,204,21),.34));
+    background-size: 36px 100%, 100% 100%;
+    box-shadow: inset -2px 0 0 rgba(var(--lp-sp-rgb,250,204,21),.75);
+    transition: width .8s cubic-bezier(.2,.8,.2,1);
+    animation: lpSpFlow 1.6s linear infinite;
+  }
+  .splan-cell-inner.lp-sp-live.lp-sp-on{ --lp-sp-rgb:34,197,94; }
+  .splan-cell-inner.lp-sp-live.lp-sp-idle{ --lp-sp-rgb:148,163,184; }
+  .splan-cell-inner.lp-sp-live.lp-sp-done{ --lp-sp-rgb:148,163,184; }
+  .splan-cell-inner.lp-sp-live.lp-sp-done::before,
+  .splan-cell-inner.lp-sp-live.lp-sp-idle::before{ animation:none; background:linear-gradient(90deg, rgba(var(--lp-sp-rgb),.08), rgba(var(--lp-sp-rgb),.22)); box-shadow:none; }
+  .splan-cell-inner.lp-sp-live.lp-sp-full::before{ box-shadow:none; }
+  @keyframes lpSpFlow{ from{ background-position:0 0, 0 0; } to{ background-position:36px 0, 0 0; } }
+  @media (prefers-reduced-motion: reduce){ .splan-cell-inner.lp-sp-live::before{ animation:none; transition:none; } }
+</style>
+<script>
+(function () {
+  "use strict";
+  // ── Vardiya kartı: yüzdeyi arka plana taşı (eski bar/etiket gizli kalır) ──
+  function sync() {
+    try {
+      document.querySelectorAll(".splan-cell-inner.lp-sp-live").forEach(cell => {
+        const bar = cell.querySelector(".lp-sp-bar i");
+        const lab = cell.querySelector(".lp-sp-now");
+        const w = bar && bar.style.width ? bar.style.width : "0%";
+        const p = parseFloat(w) || 0;
+        cell.style.setProperty("--lp-sp-p", p + "%");
+        const on = !!(bar && bar.parentNode.classList.contains("on"));
+        const done = p >= 100 && !on;
+        cell.classList.toggle("lp-sp-on", on);
+        cell.classList.toggle("lp-sp-done", done);
+        cell.classList.toggle("lp-sp-idle", !on && !done && p > 0);
+        cell.classList.toggle("lp-sp-full", p >= 100);
+        if (lab && lab.textContent) cell.title = "Vardiya %" + Math.round(p) + " · " + lab.textContent;
+      });
+      document.querySelectorAll(".splan-cell-inner:not(.lp-sp-live)").forEach(c => { if (c.style.getPropertyValue("--lp-sp-p")) c.style.removeProperty("--lp-sp-p"); });
+    } catch (e) {}
+  }
+  const orig = window.renderShiftPlanPage;
+  if (typeof orig === "function" && !orig.__lpux6) {
+    const w = function () { const r = orig.apply(this, arguments); try { setTimeout(sync, 0); } catch (e) {} return r; };
+    w.__lpux6 = true; window.renderShiftPlanPage = w;
+  }
+  setInterval(sync, 15000);
+  setTimeout(sync, 800);
+
+  // ── Personel kendi QR giriş/çıkışında telefon bildirimi almasın ──
+  const nd = window.notifyDeviceNow;
+  if (typeof nd === "function" && !nd.__lpux6) {
+    const w2 = function (title, body, tag) {
+      if (/^ct-myclock-/.test(String(tag || ""))) return Promise.resolve();
+      return nd.apply(this, arguments);
+    };
+    w2.__lpux6 = true; window.notifyDeviceNow = w2;
+  }
+})();
+</script>
+<!-- /LP_UX6_V1 -->

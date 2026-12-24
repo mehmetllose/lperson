@@ -1,0 +1,636 @@
+<!-- LP_FX_V1: rozet anı, tema geçişi, boş ekranlar, ay sonu özeti, QR sesleri -->
+<style>
+/* ── Rozet kazanma anı ── */
+.lpfx-badge-ov{position:fixed;inset:0;z-index:300000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.62);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;transition:opacity .25s ease;cursor:pointer}
+.lpfx-badge-ov.show{opacity:1}
+.lpfx-badge-card{position:relative;width:min(300px,82vw);padding:30px 22px 22px;border-radius:22px;text-align:center;
+  background:linear-gradient(160deg,#1c1c1c,#111);border:1px solid rgba(255,255,255,.08);box-shadow:0 20px 60px rgba(0,0,0,.55),0 0 0 1px var(--tc,#fbbf24) inset;
+  transform:scale(.7) translateY(20px);opacity:0;transition:transform .5s cubic-bezier(.2,1.4,.3,1),opacity .3s}
+.lpfx-badge-ov.show .lpfx-badge-card{transform:none;opacity:1}
+html[data-theme="light"] .lpfx-badge-card{background:linear-gradient(160deg,#fff,#f1f1f1);border-color:rgba(0,0,0,.08)}
+.lpfx-badge-kicker{font-size:11px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--tc,#fbbf24)}
+.lpfx-badge-medal{position:relative;width:104px;height:104px;margin:16px auto 14px;border-radius:50%;display:grid;place-items:center;font-size:50px;
+  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.28),transparent 55%),var(--tc,#fbbf24);
+  box-shadow:0 0 0 6px rgba(255,255,255,.06),0 0 40px var(--tc,#fbbf24);overflow:hidden}
+.lpfx-badge-medal::after{content:"";position:absolute;top:-20%;left:-60%;width:40%;height:140%;transform:rotate(25deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent)}
+html[data-anim="on"] .lpfx-badge-ov.show .lpfx-badge-medal{animation:lpfxMedal .8s cubic-bezier(.2,1.5,.3,1) .1s both}
+html[data-anim="on"] .lpfx-badge-ov.show .lpfx-badge-medal::after{animation:lpfxShine 1.4s ease .5s both}
+.lpfx-badge-rays{position:absolute;left:50%;top:86px;width:260px;height:260px;margin:-130px 0 0 -130px;pointer-events:none;opacity:.35;
+  background:repeating-conic-gradient(from 0deg,var(--tc,#fbbf24) 0 6deg,transparent 6deg 24deg);
+  -webkit-mask-image:radial-gradient(circle,#000 0,transparent 68%);mask-image:radial-gradient(circle,#000 0,transparent 68%)}
+html[data-anim="on"] .lpfx-badge-rays{animation:spin 14s linear infinite}
+html[data-anim="off"] .lpfx-badge-rays{display:none}
+.lpfx-badge-title{position:relative;font-family:var(--font-display);font-size:26px;font-weight:800;color:var(--text);letter-spacing:.02em}
+.lpfx-badge-desc{position:relative;font-size:13px;color:var(--text3);margin-top:4px}
+.lpfx-badge-tier{display:inline-block;margin-top:12px;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;padding:4px 10px;border-radius:99px;
+  color:#111;background:var(--tc,#fbbf24)}
+.lpfx-badge-hint{font-size:10px;color:var(--text3);margin-top:14px;opacity:.7}
+.lpfx-cf{position:absolute;left:50%;top:40%;width:8px;height:12px;border-radius:2px;background:var(--c);pointer-events:none;
+}
+@keyframes lpfxMedal{0%{transform:scale(0) rotate(-40deg)}100%{transform:none}}
+@keyframes lpfxShine{0%{left:-60%}100%{left:130%}}
+
+/* ── Tema değişiminde dairesel geçiş ── */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-new(root){z-index:2}
+
+/* ── Boş ekranlar ── */
+.empty .empty-icon{position:relative;width:84px;height:84px;margin:4px auto 16px;display:grid;place-items:center;font-size:34px;opacity:1;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,rgba(255,212,0,.20),rgba(255,212,0,.05) 70%);
+  background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--accent) 24%,transparent),color-mix(in srgb,var(--accent) 5%,transparent) 70%)}
+.empty .empty-icon::before{content:"";position:absolute;inset:-9px;border-radius:50%;border:1.5px dashed rgba(255,212,0,.32);
+  border-color:color-mix(in srgb,var(--accent) 38%,transparent)}
+.empty .empty-icon::after{content:"";position:absolute;top:2px;right:4px;width:9px;height:9px;border-radius:50%;background:var(--accent);opacity:.75;
+  box-shadow:-74px 58px 0 -2px var(--accent)}
+html[data-anim="on"] .empty .empty-icon{animation:lpfxFloat 3.4s ease-in-out infinite}
+html[data-anim="on"] .empty .empty-icon::before{animation:spin 22s linear infinite}
+html[data-anim="on"] .empty,html[data-anim="lite"] .empty{animation:lpfxEmptyIn .45s cubic-bezier(.2,.7,.2,1) both}
+.empty .empty-text{font-size:14px;font-weight:600;color:var(--text2);line-height:1.45}
+.lpfx-empty-sub{font-size:12px;color:var(--text3);margin-top:6px;line-height:1.5;max-width:300px;margin-left:auto;margin-right:auto}
+.lpfx-empty-act{margin-top:16px}
+.lpfx-empty-act .btn{min-width:150px}
+@keyframes lpfxFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes lpfxEmptyIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+
+/* ── Ay sonu özeti (hikâye kartları) ── */
+.lpfx-rc{position:fixed;inset:0;z-index:300500;display:flex;align-items:center;justify-content:center;background:#000;opacity:0;transition:opacity .3s;
+  -webkit-user-select:none;user-select:none}
+.lpfx-rc.show{opacity:1}
+.lpfx-rc-frame{position:relative;width:min(430px,100vw);height:min(820px,100dvh);overflow:hidden;border-radius:0}
+@media (min-width:600px){.lpfx-rc-frame{border-radius:20px}}
+.lpfx-rc-bars{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:12px;right:12px;display:flex;gap:4px;z-index:3}
+.lpfx-rc-bars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.28);overflow:hidden}
+.lpfx-rc-bars i b{display:block;height:100%;width:0;background:#fff}
+.lpfx-rc-close{position:absolute;top:calc(env(safe-area-inset-top,0px) + 20px);right:10px;z-index:4;width:38px;height:38px;border:0;border-radius:50%;
+  background:rgba(0,0,0,.25);color:#fff;font-size:22px;line-height:1;cursor:pointer}
+.lpfx-rc-who{position:absolute;top:calc(env(safe-area-inset-top,0px) + 26px);left:14px;z-index:3;font-size:12px;font-weight:700;color:rgba(255,255,255,.85)}
+.lpfx-rc-slide{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:70px 30px 60px;
+  color:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+.lpfx-rc-slide.on{opacity:1}
+.lpfx-rc-slide .k{font-size:12px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;opacity:.8}
+.lpfx-rc-slide .big{font-family:var(--font-display);font-size:84px;font-weight:800;line-height:1;margin:14px 0 6px;letter-spacing:-.01em}
+.lpfx-rc-slide .unit{font-size:20px;font-weight:700;opacity:.9}
+.lpfx-rc-slide .t{font-family:var(--font-display);font-size:34px;font-weight:800;line-height:1.1;margin-top:10px}
+.lpfx-rc-slide .s{font-size:15px;line-height:1.5;opacity:.88;margin-top:14px;max-width:320px}
+.lpfx-rc-slide .emo{font-size:64px;line-height:1;margin-bottom:14px}
+.lpfx-rc-row{display:flex;gap:10px;margin-top:22px;width:100%;max-width:330px}
+.lpfx-rc-row div{flex:1;padding:12px 6px;border-radius:14px;background:rgba(255,255,255,.14)}
+.lpfx-rc-row b{display:block;font-family:var(--font-display);font-size:26px}
+.lpfx-rc-row span{font-size:11px;opacity:.85}
+.lpfx-rc-slide.on > *{animation:lpfxRcIn .55s cubic-bezier(.2,.8,.2,1) both}
+.lpfx-rc-slide.on > *:nth-child(2){animation-delay:.08s}.lpfx-rc-slide.on > *:nth-child(3){animation-delay:.16s}
+.lpfx-rc-slide.on > *:nth-child(4){animation-delay:.24s}.lpfx-rc-slide.on > *:nth-child(5){animation-delay:.32s}
+html[data-anim="off"] .lpfx-rc-slide.on > *{animation:none}
+@keyframes lpfxRcIn{from{opacity:0;transform:translateY(22px) scale(.96)}to{opacity:1;transform:none}}
+.lpfx-rc-g1{background:radial-gradient(circle at 20% 15%,#3b82f6 0,transparent 55%),radial-gradient(circle at 85% 90%,#a855f7 0,transparent 55%),#111827}
+.lpfx-rc-g2{background:radial-gradient(circle at 80% 10%,#f59e0b 0,transparent 55%),radial-gradient(circle at 10% 90%,#ef4444 0,transparent 55%),#1c1009}
+.lpfx-rc-g3{background:radial-gradient(circle at 15% 20%,#10b981 0,transparent 55%),radial-gradient(circle at 90% 85%,#0ea5e9 0,transparent 55%),#06171a}
+.lpfx-rc-g4{background:radial-gradient(circle at 85% 20%,#ec4899 0,transparent 55%),radial-gradient(circle at 10% 85%,#f97316 0,transparent 55%),#1a0b12}
+.lpfx-rc-g5{background:radial-gradient(circle at 50% 30%,#facc15 0,transparent 50%),radial-gradient(circle at 50% 100%,#84cc16 0,transparent 55%),#141405}
+.lpfx-rc-tapL,.lpfx-rc-tapR{position:absolute;top:0;bottom:0;z-index:2}
+.lpfx-rc-tapL{left:0;width:33%}.lpfx-rc-tapR{right:0;width:67%}
+
+/* ── QR sesleri ayarı ── */
+.lpfx-snd-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin-bottom:12px}
+.lpfx-snd-row label{grid-column:1 / -1;font-size:12px;font-weight:700;color:var(--text2)}
+.lpfx-snd-row select{width:100%}
+.lpfx-snd-custom{grid-column:1 / -1;font-size:11px;color:var(--text3);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lpfx-snd-custom .btn{padding:5px 10px}
+</style>
+<script>
+(function () {
+  "use strict";
+  if (window.__lpFxV1) return;
+  window.__lpFxV1 = true;
+
+  function animLvl() { return document.documentElement.getAttribute("data-anim") || "on"; }
+  function reduced() { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+  function role() { try { return currentUser && currentUser.role; } catch (e) { return null; } }
+
+  /* ═══ 1) Rozet kazanma anı ═══ */
+  const TIER = { bronze: ["#d97706", "Bronz"], silver: ["#cbd5e1", "Gümüş"], gold: ["#facc15", "Altın"], legend: ["#c084fc", "Efsane"] };
+  const badgeQueue = [];
+  let badgeShowing = false;
+  function showNextBadge() {
+    if (badgeShowing || !badgeQueue.length) return;
+    badgeShowing = true;
+    const b = badgeQueue.shift();
+    const tier = TIER[b.tier] || TIER.bronze;
+    const ov = document.createElement("div");
+    ov.className = "lpfx-badge-ov";
+    ov.style.setProperty("--tc", tier[0]);
+    const more = badgeQueue.length ? ` · ${badgeQueue.length} rozet daha` : "";
+    ov.innerHTML = `<div class="lpfx-badge-card" role="dialog" aria-label="Yeni rozet">
+        <div class="lpfx-badge-rays"></div>
+        <div class="lpfx-badge-kicker">Yeni rozet kazandın</div>
+        <div class="lpfx-badge-medal">${esc(b.icon || "🏅")}</div>
+        <div class="lpfx-badge-title">${esc(b.title)}</div>
+        <div class="lpfx-badge-desc">${esc(b.desc)}</div>
+        <div class="lpfx-badge-tier">${tier[1]}</div>
+        <div class="lpfx-badge-hint">Kapatmak için dokun${more}</div>
+      </div>`;
+    document.body.appendChild(ov);
+    if (animLvl() === "on" && !reduced()) {
+      const card = ov.querySelector(".lpfx-badge-card");
+      const cols = [tier[0], "#fbbf24", "#60a5fa", "#f472b6", "#a78bfa", "#ffffff"];
+      let h = "";
+      for (let i = 0; i < 30; i++) {
+        const a = (Math.PI * 2 * i) / 30 + Math.random() * .3, d = 110 + Math.random() * 120;
+        h += `<i class="lpfx-cf lp-cf" style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d - 50)}px;--r:${Math.round(Math.random() * 720 - 360)}deg;--c:${cols[i % cols.length]};animation-delay:${(.15 + Math.random() * .12).toFixed(2)}s"></i>`;
+      }
+      card.insertAdjacentHTML("beforeend", h);
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => ov.classList.add("show")));
+    try { navigator.vibrate && navigator.vibrate([18, 40, 18]); } catch (e) {}
+    let done = false;
+    const close = () => {
+      if (done) return; done = true;
+      ov.classList.remove("show");
+      setTimeout(() => { ov.remove(); badgeShowing = false; setTimeout(showNextBadge, 180); }, 260);
+    };
+    ov.addEventListener("click", close);
+    setTimeout(close, 5200);
+  }
+  function lpFxCelebrateBadges(list) {
+    (list || []).forEach(b => badgeQueue.push(b));
+    showNextBadge();
+  }
+  window.lpFxCelebrateBadges = lpFxCelebrateBadges;
+
+  // Mevcut fonksiyonu değiştir: yalnız bildirim yerine kutlama kartı göster
+  window.upfAnnounceNewBadges = function (u) {
+    if (!u || !u.id) return;
+    const isPatron = u.role === "patron", isAdmin = u.role === "platformAdmin";
+    const st = isPatron || isAdmin ? { totalH: 0, shiftCount: 0, overtimeH: 0, night: 0, early: 0, weekend: 0, workDays: 0, lateDays: 0, streakMax: 0, doubleDays: 0, longestH: 0, completed: 0 }
+      : upfScanRecords(u);
+    let perf = null;
+    if (!isPatron && !isAdmin) { try { perf = collectWorkerPerformance(u, new Date().getFullYear(), new Date().getMonth()); } catch (e) {} }
+    const comp = isPatron ? upfCompanyStats() : null;
+    const badges = upfBadgeDefs(u, st, perf, comp ? { ...comp.out, branches: comp.branches } : null).filter(b => b.earned);
+    const key = "ct_uprof_seen_badges_" + u.id;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch (e) {}
+    try { localStorage.setItem(key, JSON.stringify(badges.map(b => b.id))); } catch (e) {}
+    if (!Array.isArray(saved)) return; // İlk kez: kutlama yok, yalnız kaydet
+    const prev = new Set(saved);
+    const fresh = badges.filter(b => !prev.has(b.id));
+    if (fresh.length) lpFxCelebrateBadges(fresh);
+  };
+  // QR giriş/çıkıştan sonra da yeni rozet var mı bak (profil açılmasını beklemeden)
+  if (typeof window.showQrSuccessOverlay === "function") {
+    const _origQrOk = window.showQrSuccessOverlay;
+    window.showQrSuccessOverlay = function (kind, timeStr) {
+      const r = _origQrOk.apply(this, arguments);
+      setTimeout(() => { try { if (currentUser) window.upfAnnounceNewBadges(currentUser); } catch (e) {} }, 2800);
+      return r;
+    };
+  }
+
+  /* ═══ 2) Tema değişiminde dairesel geçiş ═══ */
+  let lastPt = null;
+  document.addEventListener("pointerdown", e => { lastPt = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
+  if (typeof window.setUiThemeMode === "function") {
+    const _origTheme = window.setUiThemeMode;
+    window.setUiThemeMode = function (mode) {
+      const args = arguments;
+      const run = () => _origTheme.apply(this, args);
+      let same = false;
+      try { same = resolveUiThemeId(mode) === loadUiPrefs().theme; } catch (e) {}
+      if (same || !document.startViewTransition || animLvl() === "off" || reduced()) return run();
+      const p = lastPt && Date.now() - lastPt.t < 1500 ? lastPt : { x: innerWidth / 2, y: innerHeight / 2 };
+      const r = Math.hypot(Math.max(p.x, innerWidth - p.x), Math.max(p.y, innerHeight - p.y));
+      let tr;
+      try { tr = document.startViewTransition(run); } catch (e) { return run(); }
+      tr.ready.then(() => {
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${p.x}px ${p.y}px)`, `circle(${r}px at ${p.x}px ${p.y}px)`] },
+          { duration: animLvl() === "lite" ? 380 : 600, easing: "cubic-bezier(.2,.7,.2,1)", pseudoElement: "::view-transition-new(root)" }
+        );
+      }).catch(() => {});
+    };
+  }
+
+  /* ═══ 3) Boş ekranlar: ek açıklama ve düğme ═══ */
+  const EMPTY_RULES = [
+    { re: /personel ekleyin|Henüz çalışan yok|Aktif personel yok|Çalışan bulunamadı/i, roles: ["patron"],
+      sub: "Personel ekleyince giriş-çıkış, vardiya ve raporlar burada dolmaya başlar.",
+      btn: ["+ Personel ekle", () => window.openAddEmployeeModal && openAddEmployeeModal()] },
+    { re: /Henüz belge yüklenmemiş/i, roles: ["patron"], sub: "Kimlik, sözleşme ve sağlık raporlarını tek yerde saklayın.",
+      btn: ["Belge yükle", () => window.openUploadDocModal && openUploadDocModal()] },
+    { re: /Bekleyen talep yok/i, icon: "🎉", sub: "Onay bekleyen bir şey yok, her şey yolunda." },
+    { re: /Henüz talep yok/i, roles: ["calisan"], sub: "İzin, avans veya saat talebin olduğunda burada takip edebilirsin." },
+    { re: /giriş-çıkış kaydı yok|Henüz kayıt yok/i, roles: ["calisan"], sub: "İlk girişini QR ile yaptığında kayıtların burada görünür.",
+      btn: ["QR Tara", () => { const b = document.getElementById("calisan-dash-qr-btn"); if (b) b.click(); }] },
+    { re: /Henüz bildirim yok/i, icon: "🔕" },
+    { re: /Henüz kayıtlı CV yok/i, roles: ["patron"], sub: "" },
+  ];
+  function enhanceEmpty(el) {
+    if (el.dataset.lpfx) return;
+    el.dataset.lpfx = "1";
+    const txtEl = el.querySelector(".empty-text");
+    const txt = (txtEl ? txtEl.textContent : el.textContent) || "";
+    const rl = role();
+    const rule = EMPTY_RULES.find(r => r.re.test(txt) && (!r.roles || r.roles.indexOf(rl) >= 0));
+    if (!rule) return;
+    const ic = el.querySelector(".empty-icon");
+    if (rule.icon && ic) ic.textContent = rule.icon;
+    if (rule.sub && txtEl && !el.querySelector(".lpfx-empty-sub")) txtEl.insertAdjacentHTML("afterend", `<div class="lpfx-empty-sub">${esc(rule.sub)}</div>`);
+    if (rule.btn) {
+      const wrap = document.createElement("div");
+      wrap.className = "lpfx-empty-act";
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn btn-primary btn-sm"; b.textContent = rule.btn[0];
+      b.addEventListener("click", ev => { ev.stopPropagation(); try { rule.btn[1](); } catch (e) {} });
+      wrap.appendChild(b);
+      el.appendChild(wrap);
+    }
+  }
+  function enhanceAnnEmpty(el) {
+    if (el.dataset.lpfx) return;
+    el.dataset.lpfx = "1";
+    const isP = role() === "patron";
+    el.className = "empty";
+    el.dataset.lpfx = "1";
+    el.innerHTML = `<div class="empty-icon">📣</div><div class="empty-text">Henüz duyuru yok</div>
+      <div class="lpfx-empty-sub">${isP ? "Duyurular tüm personele gider, kimin okuduğunu görürsünüz." : "Yönetimden gelen duyurular burada görünür."}</div>`;
+    if (isP && window.openAnnModal) {
+      const wrap = document.createElement("div");
+      wrap.className = "lpfx-empty-act";
+      wrap.innerHTML = `<button type="button" class="btn btn-primary btn-sm">+ İlk duyuruyu yaz</button>`;
+      wrap.firstChild.addEventListener("click", () => { try { openAnnModal(); } catch (e) {} });
+      el.appendChild(wrap);
+    }
+  }
+  let emptyQueued = false;
+  function scanEmpties() {
+    emptyQueued = false;
+    document.querySelectorAll(".empty:not([data-lpfx])").forEach(el => { try { enhanceEmpty(el); } catch (e) {} });
+    document.querySelectorAll(".ann-empty:not([data-lpfx])").forEach(el => { try { enhanceAnnEmpty(el); } catch (e) {} });
+  }
+  function queueEmpties() { if (!emptyQueued) { emptyQueued = true; requestAnimationFrame(scanEmpties); } }
+  try { new MutationObserver(queueEmpties).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  queueEmpties();
+
+  /* ═══ 4) Ay sonu özeti (personel) ═══ */
+  const MN = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+  function fmtNum(n, d) { return Number(n || 0).toLocaleString("tr-TR", { maximumFractionDigits: d || 0, minimumFractionDigits: 0 }); }
+  function recapData(u, y, m) {
+    const records = getUserRecords(u.id);
+    const days = getAllDaysOfMonth(y, m);
+    let hours = 0, workDays = 0, longest = 0, longestKey = "", run = 0, streak = 0, weekend = 0;
+    days.forEach(({ key, wd }) => {
+      const rec = normalizeRec(records[key]);
+      const worked = (rec.shifts || []).some(s => s.start);
+      const h = calcDayHours(records[key]) || 0;
+      if (worked) {
+        workDays++; hours += h; run++;
+        if (run > streak) streak = run;
+        if (h > longest) { longest = h; longestKey = key; }
+        if (wd === 0 || wd === 6) weekend++;
+      } else run = 0;
+    });
+    let ot = 0; try { ot = calcMonthOvertimeHours(u.id, y, m) || 0; } catch (e) {}
+    let perf = null; try { perf = collectWorkerPerformance(u, y, m); } catch (e) {}
+    return {
+      y, m, hours, workDays, longest, longestKey, streak, weekend, ot,
+      late: perf ? perf.late.length : null, missed: perf ? perf.missed.length : null,
+      score: perf ? perf.score : null, leaveDays: perf ? perf.leaveDays : 0,
+    };
+  }
+  function prevMonth() { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return { y: d.getFullYear(), m: d.getMonth() }; }
+  function buildSlides(u, d) {
+    const first = String(u.name || "").trim().split(/\s+/)[0] || "";
+    const mLbl = MN[d.m] + " " + d.y;
+    const s = [];
+    s.push({ g: 1, h: `<div class="emo">✨</div><div class="k">${esc(mLbl)}</div><div class="t">${esc(first ? first + ", ayın" : "Ayın")} özeti hazır</div><div class="s">Geçen ay neler yaptığına birlikte bakalım.</div>` });
+    s.push({ g: 2, h: `<div class="k">Toplam çalışma</div><div class="big" data-count="${d.hours.toFixed(1)}" data-dec="1">0</div><div class="unit">saat</div>
+      <div class="lpfx-rc-row"><div><b data-count="${d.workDays}">0</b><span>iş günü</span></div><div><b data-count="${d.streak}">0</b><span>gün üst üste</span></div></div>` });
+    if (d.late != null) {
+      if (d.late === 0 && (d.missed || 0) === 0) s.push({ g: 3, h: `<div class="emo">🕰️</div><div class="t">Hiç geç kalmadın!</div><div class="s">${esc(mLbl)} boyunca her gün zamanındaydın. Harika bir istikrar.</div>` });
+      else s.push({ g: 3, h: `<div class="k">Dakiklik</div><div class="big" data-count="${d.workDays ? Math.max(0, Math.round((d.workDays - d.late) / d.workDays * 100)) : 0}">0</div><div class="unit">% zamanında</div>
+        <div class="s">${d.late} gün geç giriş${d.missed ? ", " + d.missed + " gün gelinmedi" : ""}. Yeni ayda daha da iyisi mümkün.</div>` });
+    }
+    const lk = d.longestKey ? (() => { const p = d.longestKey.split("-"); return Number(p[2]) + " " + MN[Number(p[1]) - 1]; })() : "";
+    s.push({ g: 4, h: `<div class="k">Ekstra emek</div><div class="big" data-count="${d.ot.toFixed(1)}" data-dec="1">0</div><div class="unit">saat fazla mesai</div>
+      <div class="lpfx-rc-row"><div><b data-count="${d.longest.toFixed(1)}" data-dec="1">0</b><span>en uzun gün${lk ? " (" + esc(lk) + ")" : ""}</span></div><div><b data-count="${d.weekend}">0</b><span>hafta sonu</span></div></div>` });
+    s.push({ g: 5, h: `<div class="emo">🚀</div>${d.score != null ? `<div class="k">Ay sonu puanın</div><div class="big" data-count="${Math.round(d.score)}">0</div>` : `<div class="k">Tebrikler</div>`}
+      <div class="t">${esc(MN[(d.m + 1) % 12])} ayına hazırsın</div><div class="s">Emeğin için teşekkürler. Yeni ayda başarılar!</div>` });
+    return s;
+  }
+  function countUp(root) {
+    root.querySelectorAll("[data-count]").forEach(el => {
+      const to = Number(el.dataset.count) || 0, dec = Number(el.dataset.dec) || 0;
+      if (animLvl() === "off" || reduced()) { el.textContent = fmtNum(to, dec); return; }
+      const t0 = performance.now(), dur = 1100;
+      const step = now => {
+        const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = fmtNum(to * e, k < 1 ? 0 : dec);
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  function openRecap(opts) {
+    opts = opts || {};
+    const u = currentUser;
+    if (!u || u.role !== "calisan") return false;
+    const pm = opts.y != null ? { y: opts.y, m: opts.m } : prevMonth();
+    let d; try { d = recapData(u, pm.y, pm.m); } catch (e) { console.warn("[recap]", e); return false; }
+    if (!d.workDays) { if (opts.manual) showToast("Geçen ay için kayıt bulunamadı", "warn"); return false; }
+    const slides = buildSlides(u, d);
+    const ov = document.createElement("div");
+    ov.className = "lpfx-rc";
+    ov.innerHTML = `<div class="lpfx-rc-frame">
+        <div class="lpfx-rc-bars">${slides.map(() => "<i><b></b></i>").join("")}</div>
+        <div class="lpfx-rc-who">lPerson · ${esc(MN[d.m])} özeti</div>
+        <button type="button" class="lpfx-rc-close" aria-label="Kapat">×</button>
+        ${slides.map(x => `<div class="lpfx-rc-slide lpfx-rc-g${x.g}">${x.h}</div>`).join("")}
+        <div class="lpfx-rc-tapL"></div><div class="lpfx-rc-tapR"></div>
+      </div>`;
+    document.body.appendChild(ov);
+    const els = [...ov.querySelectorAll(".lpfx-rc-slide")];
+    const bars = [...ov.querySelectorAll(".lpfx-rc-bars b")];
+    const DUR = 4800;
+    let idx = -1, t0 = 0, raf = 0, paused = false, pausedAt = 0, closed = false;
+    const close = () => {
+      if (closed) return; closed = true;
+      cancelAnimationFrame(raf);
+      ov.classList.remove("show");
+      setTimeout(() => ov.remove(), 320);
+    };
+    const go = i => {
+      if (i < 0) i = 0;
+      if (i >= els.length) { close(); return; }
+      idx = i; t0 = performance.now();
+      els.forEach((e, k) => e.classList.toggle("on", k === i));
+      bars.forEach((b, k) => { b.style.width = k < i ? "100%" : "0"; });
+      countUp(els[i]);
+    };
+    const tick = now => {
+      if (closed) return;
+      if (!paused) {
+        const k = Math.min(1, (now - t0) / DUR);
+        if (bars[idx]) bars[idx].style.width = (k * 100) + "%";
+        if (k >= 1) go(idx + 1);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    ov.querySelector(".lpfx-rc-close").addEventListener("click", close);
+    ov.querySelector(".lpfx-rc-tapL").addEventListener("click", () => go(idx - 1));
+    ov.querySelector(".lpfx-rc-tapR").addEventListener("click", () => go(idx + 1));
+    const frame = ov.querySelector(".lpfx-rc-frame");
+    frame.addEventListener("pointerdown", () => { paused = true; pausedAt = performance.now(); });
+    const resume = () => { if (paused) { t0 += performance.now() - pausedAt; paused = false; } };
+    frame.addEventListener("pointerup", resume);
+    frame.addEventListener("pointercancel", resume);
+    document.addEventListener("keydown", function kd(e) {
+      if (closed) { document.removeEventListener("keydown", kd); return; }
+      if (e.key === "Escape") close(); else if (e.key === "ArrowRight") go(idx + 1); else if (e.key === "ArrowLeft") go(idx - 1);
+    });
+    requestAnimationFrame(() => { ov.classList.add("show"); go(0); raf = requestAnimationFrame(tick); });
+    return true;
+  }
+  window.lpFxOpenMonthRecap = function () { return openRecap({ manual: true }); };
+  function markRecapSeen(uid, ym, key) {
+    try { localStorage.setItem(key, "1"); } catch (e) {}
+    try { const x = (DB.users || []).find(z => z.id === uid); if (x) x.recapSeen = ym; if (currentUser && currentUser.id === uid) currentUser.recapSeen = ym; localCacheSave(); } catch (e) {}
+    try { if (!window.LP_DEMO_MODE && typeof fsSetDoc === "function") fsSetDoc("users", uid, { recapSeen: ym }, { merge: true }).catch(() => {}); } catch (e) {}
+  }
+  // Ayın ilk 7 günü, cihaz başına bir kez otomatik göster
+  let recapTries = 0;
+  function maybeAutoRecap() {
+    recapTries++;
+    try {
+      const u = currentUser;
+      const ready = u && DB && DB.records && !document.getElementById("boot-splash") && !document.querySelector(".modal-overlay, .lpfx-badge-ov, .lpfx-rc");
+      if (!ready) { if (recapTries < 40) setTimeout(maybeAutoRecap, 3000); return; }
+      if (u.role !== "calisan") return;
+      if (new Date().getDate() > 7) return;
+      const pm = prevMonth();
+      const ym = pm.y + "-" + String(pm.m + 1).padStart(2, "0");
+      const key = "ct_recap_seen_" + u.id + "_" + ym;
+      // Hesaba yazılır: çıkış-giriş ya da başka cihaz tekrar göstermez (ek okuma yok, kullanıcı belgesi zaten yüklü)
+      const fresh = (DB.users || []).find(x => x.id === u.id) || u;
+      if (localStorage.getItem(key) || String(fresh.recapSeen || u.recapSeen || "") >= ym) { try { localStorage.setItem(key, "1"); } catch (e) {} return; }
+      if (openRecap({})) markRecapSeen(u.id, ym, key);
+    } catch (e) { if (recapTries < 40) setTimeout(maybeAutoRecap, 3000); }
+  }
+  setTimeout(maybeAutoRecap, 4000);
+
+  /* Ay sonu performans raporu: "görüldü" bilgisi hesaba yazılır (çıkış-giriş / başka cihaz tekrar açmaz) */
+  if (typeof window.maybePerfMonthReport === "function") {
+    const _origPerfRep = window.maybePerfMonthReport;
+    window.maybePerfMonthReport = function () {
+      let u = null, ym = "", k = "";
+      try {
+        u = currentUser;
+        if (u) {
+          const now = new Date();
+          const p = perfPrevMonth(now.getFullYear(), now.getMonth());
+          ym = p.year + "-" + String(p.month + 1).padStart(2, "0");
+          k = "ct_perf_report_" + u.id;
+          const fresh = (DB.users || []).find(x => x.id === u.id) || u;
+          if (String(fresh.perfReportSeen || u.perfReportSeen || "") >= ym) localStorage.setItem(k, ym);
+        }
+      } catch (e) {}
+      const r = _origPerfRep.apply(this, arguments);
+      try {
+        if (u && ym && localStorage.getItem(k) === ym && String(u.perfReportSeen || "") < ym) {
+          const x = (DB.users || []).find(z => z.id === u.id);
+          if (x) x.perfReportSeen = ym;
+          u.perfReportSeen = ym;
+          try { localCacheSave(); } catch (e) {}
+          if (!window.LP_DEMO_MODE) fsSetDoc("users", u.id, { perfReportSeen: ym }, { merge: true }).catch(() => {});
+        }
+      } catch (e) {}
+      return r;
+    };
+  }
+
+  /* ═══ 5) QR giriş / çıkış sesleri ═══ */
+  const SND_KEY = "ct_qr_sounds";
+  const PRESETS = {
+    default: { label: "Varsayılan (lPerson)" },
+    bell: { label: "Zil", notes: [[880, 0, 1.1, .05], [1760, 0, .7, .018], [2637, 0, .45, .008]] },
+    beep: { label: "Bip", notes: [[1046, 0, .16, .05, "square"]] },
+    double: { label: "Çift bip", notes: [[1318, 0, .1, .045, "square"], [1318, .15, .12, .045, "square"]] },
+    ding: { label: "Kasa (ding-ding)", notes: [[1318, 0, .3, .05], [1760, .13, .55, .05]] },
+    marimba: { label: "Marimba", notes: [[523, 0, .35, .07, "triangle"], [659, .09, .35, .07, "triangle"], [784, .18, .5, .07, "triangle"]] },
+    up: { label: "Yükselen", notes: [[523, 0, .2, .045], [659, .08, .2, .045], [784, .16, .2, .045], [1046, .24, .45, .05]] },
+    down: { label: "Alçalan", notes: [[1046, 0, .2, .045], [784, .08, .2, .045], [659, .16, .2, .045], [523, .24, .45, .05]] },
+    coin: { label: "Jeton", notes: [[988, 0, .08, .04, "square"], [1319, .08, .4, .04, "square"]] },
+    silent: { label: "Sessiz" },
+    custom: { label: "Özel ses (dosyadan)" },
+  };
+  function loadSnd() {
+    let p = {};
+    try { p = JSON.parse(localStorage.getItem(SND_KEY) || "{}") || {}; } catch (e) {}
+    return { in: PRESETS[p.in] ? p.in : "default", out: PRESETS[p.out] ? p.out : "default", inName: p.inName || "", outName: p.outName || "" };
+  }
+  function saveSnd(p) { try { localStorage.setItem(SND_KEY, JSON.stringify(p)); } catch (e) {} }
+
+  // Özel sesler IndexedDB'de (localStorage'ı doldurmasın)
+  const IDB = "lp_qr_sounds";
+  function idb() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open(IDB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("s");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  }
+  async function idbPut(k, v) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction("s", "readwrite"); tx.objectStore("s").put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+  async function idbGet(k) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction("s", "readonly"); const q = tx.objectStore("s").get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+  async function idbDel(k) { const db = await idb(); return new Promise(res => { const tx = db.transaction("s", "readwrite"); tx.objectStore("s").delete(k); tx.oncomplete = res; tx.onerror = res; }); }
+  const customUrl = { in: null, out: null };
+  async function loadCustom(kind) {
+    try {
+      const blob = await idbGet("custom_" + kind);
+      if (customUrl[kind]) { try { URL.revokeObjectURL(customUrl[kind]); } catch (e) {} }
+      customUrl[kind] = blob ? URL.createObjectURL(blob) : null;
+    } catch (e) { customUrl[kind] = null; }
+  }
+  try { const p = loadSnd(); if (p.in === "custom") loadCustom("in"); if (p.out === "custom") loadCustom("out"); } catch (e) {}
+
+  function synth(notes) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!window.__qrAudioCtx) window.__qrAudioCtx = new Ctx();
+    const ctx = window.__qrAudioCtx;
+    if (ctx.state === "suspended") ctx.resume();
+    const now = ctx.currentTime + 0.01;
+    notes.forEach(([f, t, dur, gain, type]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type || "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, now + t);
+      g.gain.exponentialRampToValueAtTime(gain * (type === "square" ? .5 : 1), now + t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + t + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(now + t); o.stop(now + t + dur + 0.03);
+    });
+  }
+  let curAudio = null;
+  function playCustom(kind) {
+    const url = customUrl[kind];
+    if (!url) return false;
+    try {
+      if (curAudio) { curAudio.pause(); }
+      curAudio = new Audio(url);
+      curAudio.play().catch(() => {});
+      const a = curAudio;
+      setTimeout(() => { try { a.pause(); } catch (e) {} }, 6000); // uzun dosyaları 6 sn'de kes
+      return true;
+    } catch (e) { return false; }
+  }
+  function playChoice(sel, kind, origFn) {
+    if (sel === "silent") return;
+    if (sel === "default") { origFn(); return; }
+    if (sel === "custom") { if (!playCustom(kind)) origFn(); return; }
+    const pr = PRESETS[sel];
+    if (pr && pr.notes) { try { synth(pr.notes); } catch (e) {} }
+  }
+  if (typeof window.playQrScanCue === "function") {
+    const _origCue = window.playQrScanCue;
+    window.playQrScanCue = function (ok, kind) {
+      if (!ok || window.__inlineWidgetHost) return _origCue.apply(this, arguments);
+      const k = kind === "out" ? "out" : "in";
+      const sel = loadSnd()[k];
+      playChoice(sel, k, () => _origCue.call(this, true));
+    };
+  }
+
+  function sndOptions(sel) {
+    return Object.keys(PRESETS).map(k => `<option value="${k}"${k === sel ? " selected" : ""}>${esc(PRESETS[k].label)}</option>`).join("");
+  }
+  function renderSndCard() {
+    const box = document.getElementById("lpfx-snd-body");
+    if (!box) return;
+    const p = loadSnd();
+    const row = (k, lbl) => `
+      <div class="field lpfx-snd-row">
+        <label for="lpfx-snd-${k}">${lbl}</label>
+        <select id="lpfx-snd-${k}" onchange="lpFxSndSet('${k}', this.value)">${sndOptions(p[k])}</select>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="lpFxSndPreview('${k}')">▶ Dinle</button>
+        ${p[k] === "custom" ? `<div class="lpfx-snd-custom">
+            <span>${p[k + "Name"] ? "Dosya: <b>" + esc(p[k + "Name"]) + "</b>" : "Henüz dosya seçilmedi"}</span>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="lpFxSndPick('${k}')">${p[k + "Name"] ? "Değiştir" : "Dosya seç"}</button>
+          </div>` : ""}
+      </div>`;
+    box.innerHTML = row("in", "Giriş sesi") + row("out", "Çıkış sesi") +
+      `<div style="font-size:11px;color:var(--text3);line-height:1.5;">Ayar bu cihaz için geçerlidir. Özel ses için MP3, WAV veya OGG seçin (en fazla 1 MB, ilk 6 saniyesi çalınır).</div>`;
+  }
+  window.lpFxSndSet = function (kind, val) {
+    const p = loadSnd();
+    p[kind] = PRESETS[val] ? val : "default";
+    saveSnd(p);
+    renderSndCard();
+    if (val === "custom") {
+      loadCustom(kind).then(() => { if (!customUrl[kind]) window.lpFxSndPick(kind); });
+    } else {
+      window.lpFxSndPreview(kind);
+    }
+  };
+  window.lpFxSndPreview = function (kind) {
+    const p = loadSnd();
+    playChoice(p[kind], kind, () => { try { window.__lpFxPreviewOrig && window.__lpFxPreviewOrig(); } catch (e) {} });
+  };
+  // Varsayılan sesi önizlemek için orijinal tonları çal (yerel APK sesi yerine web tonu)
+  window.__lpFxPreviewOrig = function () { synth([[1568, 0, .42, .045], [1976, .05, .38, .04], [2349, .1, .36, .032], [3136, .14, .28, .016]]); };
+  window.lpFxSndPick = function (kind) {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = "audio/*,.mp3,.wav,.ogg,.m4a";
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      if (f.size > 1024 * 1024) { showToast("Ses dosyası en fazla 1 MB olabilir", "warn"); return; }
+      try {
+        await idbPut("custom_" + kind, f);
+        const p = loadSnd(); p[kind] = "custom"; p[kind + "Name"] = f.name.slice(0, 40); saveSnd(p);
+        await loadCustom(kind);
+        renderSndCard();
+        playCustom(kind);
+        showToast((kind === "in" ? "Giriş" : "Çıkış") + " sesi kaydedildi ✓");
+      } catch (e) { showToast("Ses kaydedilemedi", "warn"); }
+    };
+    inp.click();
+  };
+
+  // Ayarlar sayfasına kartları ekle (Animasyonlar kartının altına)
+  function injectSettingsCards() {
+    const anchor = document.getElementById("anim-settings-card");
+    if (!anchor) return;
+    if (!document.getElementById("lpfx-snd-card")) {
+      anchor.insertAdjacentHTML("afterend", `
+        <div class="card" id="lpfx-snd-card">
+          <div class="card-title">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            QR giriş / çıkış sesi
+          </div>
+          <div id="lpfx-snd-body"></div>
+        </div>
+        <div class="card" id="lpfx-recap-card" style="display:none;">
+          <div class="card-title">✨ Ay özeti</div>
+          <div style="font-size:12px;color:var(--text3);margin-bottom:10px;line-height:1.5;">Geçen ayın çalışma saatini, dakikliğini ve fazla mesaisini kısa kartlarla gör. Her ayın başında bir kez kendiliğinden açılır.</div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="lpFxOpenMonthRecap()">Geçen ayın özetini göster</button>
+        </div>`);
+    }
+    const rc = document.getElementById("lpfx-recap-card");
+    if (rc) rc.style.display = role() === "calisan" ? "" : "none";
+    renderSndCard();
+  }
+  if (typeof window.loadSettingsPage === "function") {
+    const _origSettings = window.loadSettingsPage;
+    window.loadSettingsPage = function () {
+      const r = _origSettings.apply(this, arguments);
+      try { injectSettingsCards(); } catch (e) {}
+      return r;
+    };
+  }
+  try { injectSettingsCards(); } catch (e) {}
+})();
+</script>
+<!-- /LP_FX_V1 -->

@@ -1,0 +1,8 @@
+## Bildirim düzeltmeleri
+
+- Hesaptan çıkıp tekrar giriş yapıldığında eski tamamlanmış görevlerin yeniden bildirim olarak gelmesi düzeltildi.
+- Yavaş bağlantıda ve önbellekten yüklemede görev geçmişi sessizce eşitlenir; yeni görev hareketlerinin bildirimleri korunur.
+- Yöneticiye aynı avans veya talep için iki ayrı bildirim gönderilmesi giderildi.
+- Yönetici talep bildirimine dokunulduğunda ilgili talepler ekranına yönlendirme düzeltildi.
+
+Web/OTA güncellemesidir; yeni APK kurulumu gerekmez.

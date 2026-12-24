@@ -1,0 +1,158 @@
+[
+[
+"      if (!confirm(\"Özel uygulama logosu kaldırılsın mı? (Varsayılan ikon kullanılır)\")) return;",
+"      if (!(await lpConfirm(\"Özel uygulama logosu kaldırılsın mı? (Varsayılan ikon kullanılır)\"))) return;"
+],
+[
+"      if (!confirm(\"Tüm bildirim metinleri varsayılana döndürülsün mü?\")) return;",
+"      if (!(await lpConfirm(\"Tüm bildirim metinleri varsayılana döndürülsün mü?\"))) return;"
+],
+[
+"      if (!confirm(\"Tarife ücretleri varsayılana (379 / 499 / 599) döndürülsün mü?\")) return;",
+"      if (!(await lpConfirm(\"Tarife ücretleri varsayılana (379 / 499 / 599) döndürülsün mü?\"))) return;"
+],
+[
+"      if (!confirm(`${c.name || cid} arşive taşınsın mı? Şirket giriş yapamaz; kayıtları arşivde kalır.`)) return;",
+"      if (!(await lpConfirm(`${c.name || cid} arşive taşınsın mı? Şirket giriş yapamaz; kayıtları arşivde kalır.`))) return;"
+],
+[
+"      if (!confirm(`${c.name || cid} ve ilişkili kullanıcı, puantaj, görev, talep, dosya ve log kayıtları kalıcı olarak silinsin mi? Bu işlem geri alınamaz.`)) return;",
+"      if (!(await lpConfirm(`${c.name || cid} ve ilişkili kullanıcı, puantaj, görev, talep, dosya ve log kayıtları kalıcı olarak silinsin mi? Bu işlem geri alınamaz.`))) return;"
+],
+[
+"      if (!confirm(`${label} tarife ${days} gün olarak uygulansın mı?\\n${t.staff} personel, ${t.branches} şube, paket özellikleri açılır.`)) return;",
+"      if (!(await lpConfirm(`${label} tarife ${days} gün olarak uygulansın mı?\\n${t.staff} personel, ${t.branches} şube, paket özellikleri açılır.`))) return;"
+],
+[
+"      if (!confirm(\"Bu istek reddedilsin mi?\")) return;",
+"      if (!(await lpConfirm(\"Bu istek reddedilsin mi?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu şubenin logosu kaldırılsın mı?\")) return;",
+"      if (!(await lpConfirm(\"Bu şubenin logosu kaldırılsın mı?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu not silinsin mi?\")) return;",
+"      if (!(await lpConfirm(\"Bu not silinsin mi?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu duyuru silinsin mi?\")) return;",
+"      if (!(await lpConfirm(\"Bu duyuru silinsin mi?\"))) return;"
+],
+[
+"      if (!dataUrl && !confirm(\"Fotoğraf kaldırılsın mı?\")) return;",
+"      if (!dataUrl && !(await lpConfirm(\"Fotoğraf kaldırılsın mı?\"))) return;"
+],
+[
+"      if (!confirm(\"Son onay: Personeli ve tüm verilerini kalıcı olarak silmek istediğinize emin misiniz?\")) return;",
+"      if (!(await lpConfirm(\"Son onay: Personeli ve tüm verilerini kalıcı olarak silmek istediğinize emin misiniz?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu puan kaydı silinsin mi?\")) return;",
+"      if (!(await lpConfirm(\"Bu puan kaydı silinsin mi?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu belgeyi silmek istediğinize emin misiniz?\")) return;",
+"      if (!(await lpConfirm(\"Bu belgeyi silmek istediğinize emin misiniz?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu yardım kaydı iptal edilsin mi? Verilen puan geri alınır.\")) return;",
+"      if (!(await lpConfirm(\"Bu yardım kaydı iptal edilsin mi? Verilen puan geri alınır.\"))) return;"
+],
+[
+"      if (hasOld && !confirm(dirty.length === 1\n        ? (dirty[0].name || \"Vardiya\") + \" durakları bu hazır rota ile değişsin mi?\"\n        : dirty.length + \" vardiyanın durakları bu hazır rota ile değişsin mi?\")) return;",
+"      if (hasOld && !(await lpConfirm(dirty.length === 1\n        ? (dirty[0].name || \"Vardiya\") + \" durakları bu hazır rota ile değişsin mi?\"\n        : dirty.length + \" vardiyanın durakları bu hazır rota ile değişsin mi?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu rota silinsin mi?\")) return;",
+"      if (!(await lpConfirm(\"Bu rota silinsin mi?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu hazır rota silinsin mi?\")) return;",
+"      if (!(await lpConfirm(\"Bu hazır rota silinsin mi?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu orta görev silinsin mi?\")) return;",
+"      if (!(await lpConfirm(\"Bu orta görev silinsin mi?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu hazır görev silinsin mi?\")) return;",
+"      if (!(await lpConfirm(\"Bu hazır görev silinsin mi?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu görev silinsin mi?\")) return;",
+"      if (!(await lpConfirm(\"Bu görev silinsin mi?\"))) return;"
+],
+[
+"      if (!confirm(\"Bu saatlik izin silinsin mi? Gün kaydından ve takvimden kalkar.\")) return;",
+"      if (!(await lpConfirm(\"Bu saatlik izin silinsin mi? Gün kaydından ve takvimden kalkar.\"))) return;"
+],
+[
+"      if (!confirm(\"Bu talep kalıcı olarak silinsin mi?\")) return;",
+"      if (!(await lpConfirm(\"Bu talep kalıcı olarak silinsin mi?\"))) return;"
+],
+[
+"function installLegacyApkVersion(ver, url) {\n      if (!canInstallLegacyApk()) return;\n      const installed = staffInstalledAppVersion();\n      if (appUpdateCmp(ver, installed) < 0) {\n        if (!confirm(\"v\" + ver + \" yüklü v\" + installed + \" sürümünden eski.\\n\\nAndroid doğrudan düşürmez: APK indirilecek, kaldırma ekranı açılacak. Kaldırdıktan sonra İndirilenler’den lperson-\" + ver + \".apk dosyasını kur.\\n\\nDevam?\")) return;\n      }\n      startApkInstallOnQr(url, ver, { legacy: true });\n    }",
+"async function installLegacyApkVersion(ver, url) {\n      if (!canInstallLegacyApk()) return;\n      const installed = staffInstalledAppVersion();\n      if (appUpdateCmp(ver, installed) < 0) {\n        if (!(await lpConfirm(\"v\" + ver + \" yüklü v\" + installed + \" sürümünden eski.\\n\\nAndroid doğrudan düşürmez: APK indirilecek, kaldırma ekranı açılacak. Kaldırdıktan sonra İndirilenler’den lperson-\" + ver + \".apk dosyasını kur.\\n\\nDevam?\"))) return;\n      }\n      startApkInstallOnQr(url, ver, { legacy: true });\n    }"
+],
+[
+"function undoMonthBalanceCarry(uid, carryId) {\n      if (!canManageCompanyAdvances() || !uid || !carryId) return;\n      if (!confirm(\"Devir kaydı geri alınsın mı? Her iki aydaki devir satırları silinir.\")) return;\n      const store = DB.advances[uid] || {};\n      Object.keys(store).forEach(mk => {\n        store[mk] = (store[mk] || []).filter(x => !(x && x.carryId === carryId));\n      });\n      localCacheSave();\n      saveUserAdvances(uid);\n      if (currentPage === \"advances\") renderAdvancesPage();\n      if (currentPage === \"month\") renderMonthPage();\n      showToast(\"Devir geri alındı\");\n    }",
+"async function undoMonthBalanceCarry(uid, carryId) {\n      if (!canManageCompanyAdvances() || !uid || !carryId) return;\n      if (!(await lpConfirm(\"Devir kaydı geri alınsın mı? Her iki aydaki devir satırları silinir.\"))) return;\n      const store = DB.advances[uid] || {};\n      Object.keys(store).forEach(mk => {\n        store[mk] = (store[mk] || []).filter(x => !(x && x.carryId === carryId));\n      });\n      localCacheSave();\n      saveUserAdvances(uid);\n      if (currentPage === \"advances\") renderAdvancesPage();\n      if (currentPage === \"month\") renderMonthPage();\n      showToast(\"Devir geri alındı\");\n    }"
+],
+[
+"function deleteBranch(branchId) {\n      const comp = getCompany();\n      if (!comp || !branchId || branchId === BRANCH_DEFAULT_ID) return;\n      const workers = DB.users.filter(u => u.companyId === comp.id && u.role === \"calisan\" && normalizeUserBranchId(u) === branchId);\n      if (workers.length) { showToast(\"Bu şubede personel var. Önce personeli başka şubeye taşıyın veya işten çıkarın.\", \"warn\"); return; }\n      if (!confirm(\"Bu şube silinsin mi?\")) return;\n      comp.branches = comp.branches.filter(b => b.id !== branchId);\n      saveSettings();\n      if (getEffectiveBranchId() === branchId) setActiveBranchId(comp.branches[0]?.id || BRANCH_DEFAULT_ID);\n      renderBranchesSettingsCard();\n      syncPatronBranchSelector();\n      showToast(\"Şube silindi\");\n    }",
+"async function deleteBranch(branchId) {\n      const comp = getCompany();\n      if (!comp || !branchId || branchId === BRANCH_DEFAULT_ID) return;\n      const workers = DB.users.filter(u => u.companyId === comp.id && u.role === \"calisan\" && normalizeUserBranchId(u) === branchId);\n      if (workers.length) { showToast(\"Bu şubede personel var. Önce personeli başka şubeye taşıyın veya işten çıkarın.\", \"warn\"); return; }\n      if (!(await lpConfirm(\"Bu şube silinsin mi?\"))) return;\n      comp.branches = comp.branches.filter(b => b.id !== branchId);\n      saveSettings();\n      if (getEffectiveBranchId() === branchId) setActiveBranchId(comp.branches[0]?.id || BRANCH_DEFAULT_ID);\n      renderBranchesSettingsCard();\n      syncPatronBranchSelector();\n      showToast(\"Şube silindi\");\n    }"
+],
+[
+"function calisanDashResetLayout() {\n      if (!confirm(\"Ana ekran kartları varsayılan sıra ve açık duruma dönsün mü?\")) return;\n      applyCalisanDashDefaults();\n      renderDashboardPage();\n      openCalisanDashSettings();\n      showToast(\"Ana ekran varsayılana döndü ✓\");\n    }",
+"async function calisanDashResetLayout() {\n      if (!(await lpConfirm(\"Ana ekran kartları varsayılan sıra ve açık duruma dönsün mü?\"))) return;\n      applyCalisanDashDefaults();\n      renderDashboardPage();\n      openCalisanDashSettings();\n      showToast(\"Ana ekran varsayılana döndü ✓\");\n    }"
+],
+[
+"function deleteLeaveSpan(uid, start, end) {\n      if (!canManageCompanyLeaves()) return;\n      const assigned = (getSettings().patronAssignedLeaves || []).find(l => l.userId === uid && l.startDate === start && l.endDate === end);\n      if (assigned) { deletePatronAssignedLeave(assigned.id); return; }\n      if (!confirm(\"Bu izin kaydı silinsin mi? İlgili günlerdeki izin işaretleri de kaldırılır.\")) return;\n      clearLeaveRange(uid, start, end);\n      const doomed = (DB.requests || []).filter(r =>\n        r.type === \"leave\" && !r.isHourlyLeave && r.status === \"approved\" && r.userId === uid &&\n        r.startDate === start && r.endDate === end\n      );\n      if (doomed.length) {\n        const kill = new Set(doomed.map(r => r.id));\n        DB.requests = (DB.requests || []).filter(r => !kill.has(r.id));\n        localCacheSave();\n        doomed.forEach(r => { fsDeleteDoc(\"requests\", r.id).catch(() => {}); });\n      }\n      showToast(\"İzin kaydı silindi ✓\");\n      if (currentPage === \"leaves\") renderLeavesPage();\n      else if (currentPage === \"month\") renderMonthPage();\n      else if (currentPage === \"shifts\") renderShiftPlanPage();\n    }",
+"async function deleteLeaveSpan(uid, start, end) {\n      if (!canManageCompanyLeaves()) return;\n      const assigned = (getSettings().patronAssignedLeaves || []).find(l => l.userId === uid && l.startDate === start && l.endDate === end);\n      if (assigned) { deletePatronAssignedLeave(assigned.id); return; }\n      if (!(await lpConfirm(\"Bu izin kaydı silinsin mi? İlgili günlerdeki izin işaretleri de kaldırılır.\"))) return;\n      clearLeaveRange(uid, start, end);\n      const doomed = (DB.requests || []).filter(r =>\n        r.type === \"leave\" && !r.isHourlyLeave && r.status === \"approved\" && r.userId === uid &&\n        r.startDate === start && r.endDate === end\n      );\n      if (doomed.length) {\n        const kill = new Set(doomed.map(r => r.id));\n        DB.requests = (DB.requests || []).filter(r => !kill.has(r.id));\n        localCacheSave();\n        doomed.forEach(r => { fsDeleteDoc(\"requests\", r.id).catch(() => {}); });\n      }\n      showToast(\"İzin kaydı silindi ✓\");\n      if (currentPage === \"leaves\") renderLeavesPage();\n      else if (currentPage === \"month\") renderMonthPage();\n      else if (currentPage === \"shifts\") renderShiftPlanPage();\n    }"
+],
+[
+"function deleteAdv(uid, mk, idx) {\n      if (!canManageCompanyAdvances()) return;\n      if (!confirm(\"Bu kaydı silmek istediğinize emin misiniz?\")) return;\n      DB.advances[uid][mk].splice(idx, 1);\n      localCacheSave();\n      renderAdvancesPage();\n      showToast(\"Kayıt silindi\");\n      saveUserAdvances(uid);\n    }",
+"async function deleteAdv(uid, mk, idx) {\n      if (!canManageCompanyAdvances()) return;\n      if (!(await lpConfirm(\"Bu kaydı silmek istediğinize emin misiniz?\"))) return;\n      DB.advances[uid][mk].splice(idx, 1);\n      localCacheSave();\n      renderAdvancesPage();\n      showToast(\"Kayıt silindi\");\n      saveUserAdvances(uid);\n    }"
+],
+[
+"function deleteCvTemplate(tid) {\n      if (!confirm(\"Bu CV şablonunu silmek istediğinize emin misiniz?\")) return;\n      const comp = getCompany();\n      comp.cvTemplates = (comp.cvTemplates || []).filter(t => t.id !== tid);\n      persistCvTemplates();\n      renderDocumentsPage();\n      showToast(\"Şablon silindi\");\n    }",
+"async function deleteCvTemplate(tid) {\n      if (!(await lpConfirm(\"Bu CV şablonunu silmek istediğinize emin misiniz?\"))) return;\n      const comp = getCompany();\n      comp.cvTemplates = (comp.cvTemplates || []).filter(t => t.id !== tid);\n      persistCvTemplates();\n      renderDocumentsPage();\n      showToast(\"Şablon silindi\");\n    }"
+],
+[
+"function deleteLeaveType(id) {\n      if (!confirm(\"Bu izin türü listeden kaldırılır. Takvimde işaretli eski günler silinmez veya değişmez.\")) return;\n      const comp = getCompany();\n      const lt = (comp.settings.leaveTypes || []).find(x => x.id === id);\n      if (lt) {\n        if (!comp.settings.retiredLeaveTypes) comp.settings.retiredLeaveTypes = {};\n        comp.settings.retiredLeaveTypes[id] = { label: lt.label, color: lt.color };\n      }\n      comp.settings.leaveTypes = (comp.settings.leaveTypes || []).filter(x => x.id !== id);\n      saveSettings(); renderLeaveTypeList();\n      try { if (typeof renderLeavesPage === \"function\" && currentPage === \"leaves\") renderLeavesPage(); } catch (e) {}\n    }",
+"async function deleteLeaveType(id) {\n      if (!(await lpConfirm(\"Bu izin türü listeden kaldırılır. Takvimde işaretli eski günler silinmez veya değişmez.\"))) return;\n      const comp = getCompany();\n      const lt = (comp.settings.leaveTypes || []).find(x => x.id === id);\n      if (lt) {\n        if (!comp.settings.retiredLeaveTypes) comp.settings.retiredLeaveTypes = {};\n        comp.settings.retiredLeaveTypes[id] = { label: lt.label, color: lt.color };\n      }\n      comp.settings.leaveTypes = (comp.settings.leaveTypes || []).filter(x => x.id !== id);\n      saveSettings(); renderLeaveTypeList();\n      try { if (typeof renderLeavesPage === \"function\" && currentPage === \"leaves\") renderLeavesPage(); } catch (e) {}\n    }"
+],
+[
+"function deleteShiftTemplate(templateId) {\n      if (!confirm(\"Bu vardiya şablonunu silmek istediğinize emin misiniz?\")) return;\n      const comp = getCompany();\n      if (!comp?.settings?.shiftTemplates) return;\n      ensureShiftTemplateIds(comp);\n      const ix = comp.settings.shiftTemplates.findIndex(t => t.id === templateId);\n      if (ix < 0) { showToast(\"Şablon bulunamadı\", \"warn\"); return; }\n      comp.settings.shiftTemplates.splice(ix, 1);\n      saveSettings();\n      renderShiftTemplateList();\n      renderWeekPlanList();\n      refreshViewsAfterShiftTemplateChange();\n      showToast(\"Vardiya şablonu silindi\");\n    }",
+"async function deleteShiftTemplate(templateId) {\n      if (!(await lpConfirm(\"Bu vardiya şablonunu silmek istediğinize emin misiniz?\"))) return;\n      const comp = getCompany();\n      if (!comp?.settings?.shiftTemplates) return;\n      ensureShiftTemplateIds(comp);\n      const ix = comp.settings.shiftTemplates.findIndex(t => t.id === templateId);\n      if (ix < 0) { showToast(\"Şablon bulunamadı\", \"warn\"); return; }\n      comp.settings.shiftTemplates.splice(ix, 1);\n      saveSettings();\n      renderShiftTemplateList();\n      renderWeekPlanList();\n      refreshViewsAfterShiftTemplateChange();\n      showToast(\"Vardiya şablonu silindi\");\n    }"
+],
+[
+"function deleteQrLocation(id) {\n      if (!confirm(\"Bu konum QR kodu silinsin mi? Atandığı vardiyalarda tüm QR kodları yeniden geçerli olur.\")) return;\n      saveQrLocations(getQrLocations().filter(x => x.id !== id));\n    }",
+"async function deleteQrLocation(id) {\n      if (!(await lpConfirm(\"Bu konum QR kodu silinsin mi? Atandığı vardiyalarda tüm QR kodları yeniden geçerli olur.\"))) return;\n      saveQrLocations(getQrLocations().filter(x => x.id !== id));\n    }"
+],
+[
+"function regenerateWorkplaceQRs() {\n      if (!confirm(\"Bu şubenin eski giriş/çıkış QR kodları geçersiz olacak. Çalışanlara yeni kodları iletmeniz gerekir. Devam edilsin mi?\")) return;\n      const comp = getCompany();\n      if (!comp) return;\n      ensureCompanyBranches(comp);\n      const branch = getBranchById(getEffectiveBranchId());\n      if (!branch) return;\n      if (!branch.settings) branch.settings = {};\n      branch.settings.qrEpoch = Date.now();\n      saveSettings();\n      renderQRPage();\n      showToast(`${branch.name} için yeni QR kodları oluşturuldu ✓`);\n    }",
+"async function regenerateWorkplaceQRs() {\n      if (!(await lpConfirm(\"Bu şubenin eski giriş/çıkış QR kodları geçersiz olacak. Çalışanlara yeni kodları iletmeniz gerekir. Devam edilsin mi?\"))) return;\n      const comp = getCompany();\n      if (!comp) return;\n      ensureCompanyBranches(comp);\n      const branch = getBranchById(getEffectiveBranchId());\n      if (!branch) return;\n      if (!branch.settings) branch.settings = {};\n      branch.settings.qrEpoch = Date.now();\n      saveSettings();\n      renderQRPage();\n      showToast(`${branch.name} için yeni QR kodları oluşturuldu ✓`);\n    }"
+],
+[
+"function clearWorkerNotifications() {\n      if (currentUser?.role !== \"calisan\" && currentUser?.role !== \"patron\") return;\n      const filtered = _workerNotifFilter && _workerNotifFilter !== \"all\";\n      const msg = filtered\n        ? \"Bu kategorideki bildirimler silinsin mi?\"\n        : \"Bu cihazdaki tüm bildirim geçmişi silinsin mi?\";\n      if (!confirm(msg)) return;\n      try {\n        const key = WORKER_FEED_KEY + \"_\" + currentUser.id;\n        if (!filtered) {\n          localStorage.removeItem(key);\n        } else {\n          let arr = JSON.parse(localStorage.getItem(key) || \"[]\");\n          if (!Array.isArray(arr)) arr = [];\n          arr = arr.filter(it => !String(it.kind || \"\").startsWith(_workerNotifFilter));\n          localStorage.setItem(key, JSON.stringify(arr));\n        }\n      } catch (e) {}\n      renderWorkerNotificationsPage();\n      showToast(\"Bildirimler sıfırlandı ✓\");\n    }",
+"async function clearWorkerNotifications() {\n      if (currentUser?.role !== \"calisan\" && currentUser?.role !== \"patron\") return;\n      const filtered = _workerNotifFilter && _workerNotifFilter !== \"all\";\n      const msg = filtered\n        ? \"Bu kategorideki bildirimler silinsin mi?\"\n        : \"Bu cihazdaki tüm bildirim geçmişi silinsin mi?\";\n      if (!(await lpConfirm(msg))) return;\n      try {\n        const key = WORKER_FEED_KEY + \"_\" + currentUser.id;\n        if (!filtered) {\n          localStorage.removeItem(key);\n        } else {\n          let arr = JSON.parse(localStorage.getItem(key) || \"[]\");\n          if (!Array.isArray(arr)) arr = [];\n          arr = arr.filter(it => !String(it.kind || \"\").startsWith(_workerNotifFilter));\n          localStorage.setItem(key, JSON.stringify(arr));\n        }\n      } catch (e) {}\n      renderWorkerNotificationsPage();\n      showToast(\"Bildirimler sıfırlandı ✓\");\n    }"
+],
+[
+"function revertShiftSwap(rid) {\n      if (!canManageCompanyShifts()) { showToast(\"Bu işlem için yetkiniz yok\", \"warn\"); return false; }\n      const r = getRequests().find(x => x.id === rid && x.type === \"shift_swap\");\n      if (!r) { showToast(\"Takas kaydı bulunamadı\", \"warn\"); return false; }\n      if (r.revertedAt) { showToast(\"Bu takas zaten geri alınmış\", \"warn\"); return false; }\n      if (r.status !== \"approved\") { showToast(\"Yalnızca işlenmiş takas geri alınır\", \"warn\"); return false; }\n      if (!confirm(\"Bu takas geri alınsın mı? Günler takas öncesi haline döner.\")) return false;\n      const aId = r.userId, bId = r.peerId;\n      const myKey = r.myDateKey, peerKey = r.peerDateKey || r.myDateKey;\n      const aSnap = r.myDaySnap || r.myShiftSnap || null;\n      const bSnap = r.peerDaySnap || r.peerShiftSnap || null;\n      const cells = [{ workerId: aId, dateKey: myKey }, { workerId: aId, dateKey: peerKey }, { workerId: bId, dateKey: peerKey }, { workerId: bId, dateKey: myKey }]\n        .map(c => ({ ...c, action: \"swap\", extra: \"geri alındı\" }));\n      try { beginShiftPlanNotifCells(cells, \"swap\"); } catch (e) {}\n      const samePerson = aId === bId;\n      if (samePerson) {\n        restoreSwapCell(aId, myKey, aSnap, false);\n        restoreSwapCell(aId, peerKey, bSnap, false);\n      } else if (myKey === peerKey) {\n        restoreSwapCell(aId, myKey, aSnap, false);\n        restoreSwapCell(bId, peerKey, bSnap, false);\n      } else {\n        restoreSwapCell(aId, myKey, aSnap, false);\n        restoreSwapCell(bId, peerKey, bSnap, false);\n        restoreSwapCell(aId, peerKey, null, true);\n        restoreSwapCell(bId, myKey, null, true);\n      }\n      r.revertedAt = new Date().toISOString();\n      r.revertedBy = currentUser?.id || \"\";\n      saveSettings();\n      localCacheSave();\n      saveUserRecords(aId);\n      if (bId !== aId) saveUserRecords(bId);\n      fsSetDoc(\"requests\", r.id, r).catch(e => console.warn(e));\n      try { pruneRevertedShiftPlanNotifs(cells); } catch (e) {}\n      try { closeModal(); } catch (e) {}\n      try { closeShiftCtxMenu(); } catch (e) {}\n      showToast(\"Takas geri alındı ✓\");\n      if (currentPage === \"shifts\") renderShiftPlanPage();\n      if (currentPage === \"requests\") renderRequestsPage();\n      return true;\n    }",
+"async function revertShiftSwap(rid) {\n      if (!canManageCompanyShifts()) { showToast(\"Bu işlem için yetkiniz yok\", \"warn\"); return false; }\n      const r = getRequests().find(x => x.id === rid && x.type === \"shift_swap\");\n      if (!r) { showToast(\"Takas kaydı bulunamadı\", \"warn\"); return false; }\n      if (r.revertedAt) { showToast(\"Bu takas zaten geri alınmış\", \"warn\"); return false; }\n      if (r.status !== \"approved\") { showToast(\"Yalnızca işlenmiş takas geri alınır\", \"warn\"); return false; }\n      if (!(await lpConfirm(\"Bu takas geri alınsın mı? Günler takas öncesi haline döner.\"))) return false;\n      const aId = r.userId, bId = r.peerId;\n      const myKey = r.myDateKey, peerKey = r.peerDateKey || r.myDateKey;\n      const aSnap = r.myDaySnap || r.myShiftSnap || null;\n      const bSnap = r.peerDaySnap || r.peerShiftSnap || null;\n      const cells = [{ workerId: aId, dateKey: myKey }, { workerId: aId, dateKey: peerKey }, { workerId: bId, dateKey: peerKey }, { workerId: bId, dateKey: myKey }]\n        .map(c => ({ ...c, action: \"swap\", extra: \"geri alındı\" }));\n      try { beginShiftPlanNotifCells(cells, \"swap\"); } catch (e) {}\n      const samePerson = aId === bId;\n      if (samePerson) {\n        restoreSwapCell(aId, myKey, aSnap, false);\n        restoreSwapCell(aId, peerKey, bSnap, false);\n      } else if (myKey === peerKey) {\n        restoreSwapCell(aId, myKey, aSnap, false);\n        restoreSwapCell(bId, peerKey, bSnap, false);\n      } else {\n        restoreSwapCell(aId, myKey, aSnap, false);\n        restoreSwapCell(bId, peerKey, bSnap, false);\n        restoreSwapCell(aId, peerKey, null, true);\n        restoreSwapCell(bId, myKey, null, true);\n      }\n      r.revertedAt = new Date().toISOString();\n      r.revertedBy = currentUser?.id || \"\";\n      saveSettings();\n      localCacheSave();\n      saveUserRecords(aId);\n      if (bId !== aId) saveUserRecords(bId);\n      fsSetDoc(\"requests\", r.id, r).catch(e => console.warn(e));\n      try { pruneRevertedShiftPlanNotifs(cells); } catch (e) {}\n      try { closeModal(); } catch (e) {}\n      try { closeShiftCtxMenu(); } catch (e) {}\n      showToast(\"Takas geri alındı ✓\");\n      if (currentPage === \"shifts\") renderShiftPlanPage();\n      if (currentPage === \"requests\") renderRequestsPage();\n      return true;\n    }"
+],
+[
+"function fillTplRouteFromReady(id) {\n      if (!id) return;\n      const ready = getReadyRoutes().find(r => String(r.id) === String(id));\n      const list = document.getElementById(\"tpl-route-list\");\n      if (!ready || !list) return;\n      const has = [...list.querySelectorAll(\".tpl-route-text\")].some(inp => String(inp.value || \"\").trim());\n      if (has && !confirm(\"Mevcut duraklar bu hazır rota ile değişsin mi?\")) return;\n      list.innerHTML = ready.steps.map(s => tplRouteStepRow({ text: s.text, time: s.time })).join(\"\");\n    }",
+"async function fillTplRouteFromReady(id) {\n      if (!id) return;\n      const ready = getReadyRoutes().find(r => String(r.id) === String(id));\n      const list = document.getElementById(\"tpl-route-list\");\n      if (!ready || !list) return;\n      const has = [...list.querySelectorAll(\".tpl-route-text\")].some(inp => String(inp.value || \"\").trim());\n      if (has && !(await lpConfirm(\"Mevcut duraklar bu hazır rota ile değişsin mi?\"))) return;\n      list.innerHTML = ready.steps.map(s => tplRouteStepRow({ text: s.text, time: s.time })).join(\"\");\n    }"
+],
+[
+"function approveRequest(rid) {\n      if (!DB.requests) DB.requests = [];\n      const r = DB.requests.find(x => x.id === rid);\n      if (!r || r.status !== \"pending\") return;\n      if (r.type === \"shift_swap\") {\n        approveShiftSwapByPatron(rid);\n        return;\n      }\n      if (r.type === \"adv\") {\n        const worker = DB.users.find(u => u.id === r.userId);\n        if (worker) {\n          const parts = String(r.monthKey || \"\").split(\"-\").map(Number);\n          const y = parts[0] || new Date().getFullYear();\n          const m = (parts[1] || 1) - 1;\n          const chk = checkAdvanceAmount(worker, r.amount, y, m, { strict: true });\n          if (!chk.ok) {\n            if (!confirm(chk.message + \"\\n\\nTalebi yine de onaylamak istiyor musunuz?\")) return;\n          }\n        }\n      }\n      if (r.type === \"leave\" && !r.isHourlyLeave) {\n        openApproveLeaveRequestModal(r);\n        return;\n      }\n      if (r.type === \"help_visit\") {\n        openApproveHelpModal(r);\n        return;\n      }\n      finalizeApproveRequest(r);\n    }",
+"async function approveRequest(rid) {\n      if (!DB.requests) DB.requests = [];\n      const r = DB.requests.find(x => x.id === rid);\n      if (!r || r.status !== \"pending\") return;\n      if (r.type === \"shift_swap\") {\n        approveShiftSwapByPatron(rid);\n        return;\n      }\n      if (r.type === \"adv\") {\n        const worker = DB.users.find(u => u.id === r.userId);\n        if (worker) {\n          const parts = String(r.monthKey || \"\").split(\"-\").map(Number);\n          const y = parts[0] || new Date().getFullYear();\n          const m = (parts[1] || 1) - 1;\n          const chk = checkAdvanceAmount(worker, r.amount, y, m, { strict: true });\n          if (!chk.ok) {\n            if (!(await lpConfirm(chk.message + \"\\n\\nTalebi yine de onaylamak istiyor musunuz?\"))) return;\n          }\n        }\n      }\n      if (r.type === \"leave\" && !r.isHourlyLeave) {\n        openApproveLeaveRequestModal(r);\n        return;\n      }\n      if (r.type === \"help_visit\") {\n        openApproveHelpModal(r);\n        return;\n      }\n      finalizeApproveRequest(r);\n    }"
+],
+[
+"function paDeleteWish(id) {\n      const prev = getWishboxItems().find(x => x.id === id);\n      if (!prev) { showToast(\"Dilek bulunamadı\", \"warn\"); return; }\n      const isAdmin = currentUser?.role === \"platformAdmin\";\n      if (!isAdmin && prev.userId !== currentUser?.id) { showToast(\"Yetki yok\", \"warn\"); return; }\n      if (!confirm(\"Bu dilek silinsin mi?\")) return;\n      DB.requests = (DB.requests || []).filter(x => x.id !== id);\n      localCacheSave();\n      fsDeleteDoc(\"requests\", id).catch(e => console.warn(\"wish del err\", e));\n      refreshWishViews();\n      showToast(\"Dilek silindi\");\n    }",
+"async function paDeleteWish(id) {\n      const prev = getWishboxItems().find(x => x.id === id);\n      if (!prev) { showToast(\"Dilek bulunamadı\", \"warn\"); return; }\n      const isAdmin = currentUser?.role === \"platformAdmin\";\n      if (!isAdmin && prev.userId !== currentUser?.id) { showToast(\"Yetki yok\", \"warn\"); return; }\n      if (!(await lpConfirm(\"Bu dilek silinsin mi?\"))) return;\n      DB.requests = (DB.requests || []).filter(x => x.id !== id);\n      localCacheSave();\n      fsDeleteDoc(\"requests\", id).catch(e => console.warn(\"wish del err\", e));\n      refreshWishViews();\n      showToast(\"Dilek silindi\");\n    }"
+]
+]

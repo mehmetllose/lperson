@@ -65,10 +65,15 @@ if ($NotesFile) {
 } else { $body = "- lPerson v$newName" }
 $notesTmp = Join-Path $env:TEMP "lperson-notes-$newName.md"
 [IO.File]::WriteAllText($notesTmp, $body, (New-Object Text.UTF8Encoding $false))
-gh release create "v$newName" "$apk#lperson-$newName.apk" --repo $Repo --title "lPerson v$newName" --notes-file $notesTmp
+# Sabit adli kopya: uygulama "releases/latest/download/lperson-latest.apk" adresini kullanir.
+$apkLatestTmp = Join-Path $env:TEMP "lperson-latest.apk"
+Copy-Item $apk $apkLatestTmp -Force
+gh release create "v$newName" "$apk#lperson-$newName.apk" "$apkLatestTmp" --repo $Repo --title "lPerson v$newName" --notes-file $notesTmp
 if ($LASTEXITCODE -ne 0) { throw "gh release create basarisiz" }
 # version.json: uygulama once bunu kontrol eder (GitHub API hiz siniri yedegi). Hosting deploy ile yayinlanir.
-$verJson = [ordered]@{ version = $newName; apkUrl = "https://lperson.web.app/lperson-latest.apk"; notes = $body; publishedAt = (Get-Date).ToUniversalTime().ToString("o"); webVersion = $newName; webNotes = $body; webManifest = "https://lperson.web.app/ota/manifest.json"; minNativeCode = [int](Get-Content (Join-Path $PSScriptRoot "ota-min-native.txt")) } | ConvertTo-Json
+# Not: Firebase Hosting (Spark) APK barindirmaya izin vermedigi icin APK GitHub Releases'ten indirilir.
+$apkUrl = "https://github.com/$Repo/releases/latest/download/lperson-latest.apk"
+$verJson = [ordered]@{ version = $newName; apkUrl = $apkUrl; notes = $body; publishedAt = (Get-Date).ToUniversalTime().ToString("o"); webVersion = $newName; webNotes = $body; webManifest = "https://lperson.web.app/ota/manifest.json"; minNativeCode = [int](Get-Content (Join-Path $PSScriptRoot "ota-min-native.txt")) } | ConvertTo-Json
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot "..\public\version.json"), $verJson, (New-Object Text.UTF8Encoding $false))
 Write-Host "public/version.json guncellendi (v$newName) - git add + firebase deploy --only hosting unutmayin"
 Write-Host "Yayinlandi: v$newName"

@@ -44,4 +44,5 @@ for ($i = 1; $i -le 8; $i++) {
   if ($LASTEXITCODE -eq 0) { break }
   Write-Warning "hosting deploy denemesi $i basarisiz"; Start-Sleep -Seconds 10
 }
+if ($LASTEXITCODE -ne 0) { throw "Hosting deploy basarisiz (v$new yayinlanmadi)" }
 Write-Host "Web yayinlandi: v$new"

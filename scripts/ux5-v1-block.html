@@ -1,0 +1,348 @@
+<!-- LP_UX5_V1: personel satırı "⋯" menüsü (telefon), Günlük Özet telefon düzeni, Kart vitrini ayrı sekme, dilek kutusu yazışma + yöneticiye bildirim -->
+<style>
+  /* ── 1) Personeller: telefonda tek satır + ⋯ menüsü ── */
+  .lp-emp-more { display: none; }
+  .lp-emp-menu { display: contents; }
+  @media (max-width: 700px) {
+    #page-employees .emp-row { align-items: center; }
+    #page-employees .emp-actions { flex-direction: row !important; flex-wrap: nowrap !important; align-items: center; gap: 6px; position: relative; flex-shrink: 0; }
+    #page-employees .emp-actions > .btn { width: auto !important; }
+    .lp-emp-more { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 34px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg3); color: var(--text); font-size: 18px; font-weight: 900; line-height: 1; cursor: pointer; padding: 0; }
+    .lp-emp-more[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+    .lp-emp-menu { display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 190px; flex-direction: column; gap: 2px; padding: 6px;
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+    .lp-emp-menu.open { display: flex; animation: lpEmpIn .14s ease; }
+    .lp-emp-menu.up { top: auto; bottom: calc(100% + 6px); }
+    @keyframes lpEmpIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+    .lp-emp-menu .btn { width: 100% !important; justify-content: flex-start; text-align: left; border: 0 !important; background: none !important; padding: 10px 12px !important; font-size: 13px; border-radius: 8px; }
+    .lp-emp-menu .btn:hover, .lp-emp-menu .btn:active { background: var(--bg3) !important; }
+    .lp-emp-menu .lp-emp-danger { margin-top: 4px; border-top: 1px solid var(--border) !important; border-radius: 0 0 8px 8px; }
+  }
+  /* ── 2) Günlük Özet: telefonda kısa başlık, tek satır rakam ── */
+  @media (max-width: 600px) {
+    [data-pdb-wid="summary"] .pdb-stat-row > div { padding: 10px 8px !important; }
+    [data-pdb-wid="summary"] .lp-sum-lbl { white-space: nowrap; letter-spacing: .4px !important; }
+    [data-pdb-wid="summary"] .stat-value-wrap { font-size: 18px !important; white-space: nowrap; overflow-wrap: normal !important; }
+  }
+  /* ── 7) Kart vitrini sekmesi ── */
+  #lp-vitrin-card .mp-showcase { margin-top: 0; border-top: 0; padding-top: 0; }
+  #lp-vitrin-card .mp-show-hd b { display: none; }
+  .lp-mp-save2 { margin-top: 10px; }
+  /* ── Dilek kutusu yazışma ── */
+  .lp-wchat { display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow-y: auto; padding: 4px 2px 10px; }
+  .lp-wmsg { max-width: 82%; padding: 9px 12px; border-radius: 14px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+  .lp-wmsg.me { align-self: flex-end; background: color-mix(in srgb, var(--accent) 22%, var(--bg3)); border-bottom-right-radius: 4px; }
+  .lp-wmsg.them { align-self: flex-start; background: var(--bg3); border-bottom-left-radius: 4px; }
+  .lp-wmsg small { display: block; font-size: 10px; color: var(--text3); margin-top: 4px; }
+  .lp-wmsg.orig { background: transparent; border: 1px dashed var(--border); }
+  .lp-wbadge { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: #111; }
+</style>
+<script>
+(function () {
+  "use strict";
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function wrap(name, after) {
+    const o = window[name];
+    if (typeof o !== "function" || o.__lpux5) return;
+    const w = function () { const r = o.apply(this, arguments); try { after.apply(this, arguments); } catch (e) { console.warn("[ux5]", name, e); } return r; };
+    w.__lpux5 = true; window[name] = w;
+  }
+
+  // ───────── 1) Personel satırı menüsü ─────────
+  function closeEmpMenus(except) {
+    document.querySelectorAll(".lp-emp-menu.open").forEach(m => { if (m !== except) { m.classList.remove("open"); const b = m.parentNode.querySelector(".lp-emp-more"); if (b) b.setAttribute("aria-expanded", "false"); } });
+  }
+  function empMenus() {
+    document.querySelectorAll("#page-employees .emp-actions").forEach(act => {
+      if (act.querySelector(".lp-emp-more")) return;
+      const btns = [...act.children].filter(b => b.tagName === "BUTTON" && !b.classList.contains("emp-eye-btn") && !/emp-details|empToggleDetails|toggleEmpDetails/.test(b.getAttribute("onclick") || "") && !b.querySelector("svg[data-eye]"));
+      // göz düğmesi: ilk düğme ve onclick'te "Details"/"Reveal" geçer
+      const eye = [...act.children].find(b => /reveal|detail/i.test((b.getAttribute("onclick") || "") + " " + (b.className || "") + " " + (b.title || "")));
+      const items = btns.filter(b => b !== eye);
+      if (items.length < 2) return;
+      const menu = document.createElement("div");
+      menu.className = "lp-emp-menu"; menu.setAttribute("role", "menu");
+      items.forEach(b => {
+        if (/terminate|deleteEmployeePermanently/i.test(b.getAttribute("onclick") || "")) b.classList.add("lp-emp-danger");
+        b.setAttribute("role", "menuitem");
+        menu.appendChild(b);
+      });
+      // tehlikeli işlem en altta
+      [...menu.querySelectorAll(".lp-emp-danger")].forEach(b => menu.appendChild(b));
+      const more = document.createElement("button");
+      more.type = "button"; more.className = "lp-emp-more"; more.textContent = "⋯";
+      more.setAttribute("aria-label", "İşlemler"); more.setAttribute("aria-haspopup", "menu"); more.setAttribute("aria-expanded", "false");
+      more.addEventListener("click", ev => {
+        ev.stopPropagation();
+        const open = !menu.classList.contains("open");
+        closeEmpMenus(menu);
+        menu.classList.toggle("open", open);
+        more.setAttribute("aria-expanded", String(open));
+        if (open) {
+          menu.classList.remove("up");
+          const r = menu.getBoundingClientRect();
+          if (r.bottom > window.innerHeight - 70) menu.classList.add("up");
+        }
+      });
+      menu.addEventListener("click", () => setTimeout(() => closeEmpMenus(), 0));
+      act.appendChild(more);
+      act.appendChild(menu);
+    });
+  }
+  document.addEventListener("pointerdown", ev => { if (!ev.target.closest(".lp-emp-menu, .lp-emp-more")) closeEmpMenus(); }, true);
+
+  // ───────── 2) Günlük Özet kısa başlıklar ─────────
+  const SUM_SHORT = { "aktif çalışan": "İşte", "bugün toplam": "Bugün", "bekleyen istek": "Bekleyen" };
+  function summaryLabels() {
+    document.querySelectorAll('[data-pdb-wid="summary"] .stat-value-wrap').forEach(v => {
+      const l = v.previousElementSibling;
+      if (!l || l.dataset.lpFull) return;
+      const full = l.textContent.trim();
+      l.dataset.lpFull = full;
+      l.classList.add("lp-sum-lbl");
+      const short = SUM_SHORT[full.toLocaleLowerCase("tr-TR")];
+      if (short) l.innerHTML = `<span class="lp-sum-full">${esc(full)}</span><span class="lp-sum-short">${esc(short)}</span>`;
+    });
+  }
+  const st2 = document.createElement("style");
+  st2.textContent = ".lp-sum-short{display:none}@media (max-width:600px){.lp-sum-full{display:none}.lp-sum-short{display:inline}}";
+  document.head.appendChild(st2);
+
+  // ───────── 7) Kart vitrini ayrı kart + sekme ─────────
+  function vitrinCard() {
+    let card = document.getElementById("lp-vitrin-card");
+    const prof = document.getElementById("my-profile-card");
+    if (!prof) return null;
+    if (!card) {
+      card = document.createElement("div");
+      card.className = "card"; card.id = "lp-vitrin-card";
+      card.innerHTML = '<div class="card-title">🪪 Kart Vitrini</div><div class="lp-vitrin-root"></div>';
+      prof.insertAdjacentElement("afterend", card);
+    }
+    return card;
+  }
+  function moveShowcase() {
+    const root = document.getElementById("my-profile-root");
+    if (!root) return;
+    const sc = root.querySelector(".mp-showcase");
+    const card = vitrinCard();
+    if (!sc || !card) return;
+    const vr = card.querySelector(".lp-vitrin-root");
+    vr.innerHTML = "";
+    vr.appendChild(sc);
+    // Fotoğraf değişince profil kartında da Kaydet görünsün
+    let s2 = root.querySelector(".lp-mp-save2");
+    if (!s2) {
+      s2 = document.createElement("button");
+      s2.type = "button"; s2.className = "btn btn-primary btn-sm lp-mp-save2"; s2.textContent = "Kaydet";
+      s2.addEventListener("click", () => { try { saveMyProfile(); } catch (e) {} });
+      root.appendChild(s2);
+    }
+    const ms = document.getElementById("mp-save");
+    const sync = () => { s2.style.display = ms && ms.style.display !== "none" ? "" : "none"; };
+    sync();
+    if (ms && !ms.__lpObs) { ms.__lpObs = true; new MutationObserver(sync).observe(ms, { attributes: true, attributeFilter: ["style"] }); }
+    try { if (window.lpApplySettingsGroups && document.querySelector("#page-settings .lp-set-tabs")) window.lpApplySettingsGroups(window.__lpSetCur); } catch (e) {}
+  }
+  const VIT_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2.2"/><path d="M14 10h4M14 13h3M6 16h6"/></svg>';
+  function patchSettingsGroups() {
+    const o = window.lpApplySettingsGroups;
+    if (typeof o !== "function" || o.__lpux5) return;
+    const w = function (pick) {
+      const page = document.getElementById("page-settings");
+      const card = document.getElementById("lp-vitrin-card");
+      let wantV = pick === "vitrin";
+      if (!pick) { try { wantV = localStorage.getItem("lp_set_vitrin") === "1"; } catch (e) {} }
+      const r = o.call(this, wantV ? "all" : pick);
+      try { localStorage.setItem("lp_set_vitrin", wantV ? "1" : "0"); } catch (e) {}
+      window.__lpSetCur = wantV ? "vitrin" : pick;
+      if (!page) return r;
+      const bar = page.querySelector(".lp-set-tabs");
+      const curTab = bar && bar.querySelector(".lp-set-tab.on");
+      const curAll = curTab && /lpApplySettingsGroups\('all'\)/.test(curTab.getAttribute("onclick") || "");
+      if (bar && card && !bar.querySelector('[data-lpv]')) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "lp-set-tab"; b.setAttribute("role", "tab"); b.dataset.lpv = "1";
+        b.innerHTML = VIT_SVG + "<span>Kart Vitrini</span>";
+        b.onclick = () => window.lpApplySettingsGroups("vitrin");
+        const gor = [...bar.children].find(x => /'gorunum'/.test(x.getAttribute("onclick") || ""));
+        if (gor) gor.after(b); else bar.appendChild(b);
+      }
+      const vb = bar && bar.querySelector('[data-lpv]');
+      try {
+        if (bar && card && card.dataset.lpGroup) {
+          const t = [...bar.children].find(x => (x.getAttribute("onclick") || "").indexOf("'" + card.dataset.lpGroup + "'") >= 0);
+          const n = t && t.querySelector(".n"); if (n && +n.textContent > 0) n.textContent = String(+n.textContent - 1);
+        }
+      } catch (e) {}
+      if (card) {
+        if (wantV) {
+          page.querySelectorAll(".settings-masonry > .card, .settings-wide > .card").forEach(c => c.classList.toggle("lp-sg-off", c !== card));
+          const wide = page.querySelector(".settings-wide"); if (wide) wide.style.display = "none";
+          bar.querySelectorAll(".lp-set-tab").forEach(t => { t.classList.toggle("on", t === vb); t.setAttribute("aria-selected", String(t === vb)); });
+          const head = page.querySelector(".lp-set-head"); if (head) { head.textContent = "Profil kartının kapağı, deseni, rozetleri ve kısa sözü."; head.style.display = ""; }
+        } else {
+          card.classList.toggle("lp-sg-off", !curAll);
+          if (vb) { vb.classList.remove("on"); vb.setAttribute("aria-selected", "false"); }
+        }
+      }
+      return r;
+    };
+    w.__lpux5 = true;
+    window.lpApplySettingsGroups = w;
+  }
+
+  // ───────── Dilek kutusu yazışma ─────────
+  const isAdm = () => !!(currentUser && currentUser.role === "platformAdmin");
+  function wishById(id) { try { return getWishboxItems().find(x => x.id === id); } catch (e) { return null; } }
+  function chatHtml(r) {
+    const mine = isAdm() ? "admin" : "user";
+    const msgs = Array.isArray(r.messages) ? r.messages.slice().sort((a, b) => String(a.at).localeCompare(String(b.at))) : [];
+    const when = s => { try { return fmtWishWhen(s); } catch (e) { return ""; } };
+    let h = `<div class="lp-wmsg ${r.userId === currentUser.id ? "me" : "them"} orig"><b>${esc(r.title || "Dilek")}</b>\n${esc(r.body || "")}<small>${esc(r.userName || "")} · ${when(r.createdAt)}</small></div>`;
+    if (r.adminNote) h += `<div class="lp-wmsg ${mine === "admin" ? "me" : "them"}">${esc(r.adminNote)}<small>lPerson · not</small></div>`;
+    h += msgs.map(m => `<div class="lp-wmsg ${m.by === mine ? "me" : "them"}">${esc(m.text)}<small>${esc(m.by === "admin" ? "lPerson destek" : (m.name || "Kullanıcı"))} · ${when(m.at)}</small></div>`).join("");
+    if (!msgs.length) h += `<div style="font-size:11px;color:var(--text3);text-align:center;padding:6px 0;">${isAdm() ? "Kullanıcıya yanıt yazın." : "Henüz yanıt yok. Ek bilgi yazabilirsiniz."}</div>`;
+    return h;
+  }
+  let chatTimer = 0;
+  window.lpOpenWishChat = function (id) {
+    const r = wishById(id);
+    if (!r || !currentUser) { showToast("Dilek bulunamadı", "warn"); return; }
+    if (!isAdm() && r.userId !== currentUser.id) { showToast("Dilek bulunamadı", "warn"); return; }
+    markRead(r);
+    openModal("💬 " + esc(r.title || "Dilek"),
+      `<div class="lp-wchat" id="lp-wchat">${chatHtml(r)}</div>
+       <div class="field" style="margin-bottom:0;"><textarea id="lp-wchat-in" rows="3" maxlength="1500" placeholder="Mesajınızı yazın…"></textarea></div>`,
+      () => { sendWish(id); return false; });
+    setTimeout(() => {
+      const box = document.getElementById("lp-wchat"); if (box) box.scrollTop = box.scrollHeight;
+      const save = document.querySelector("#modal-container .modal-footer .btn-primary"); if (save) save.textContent = "Gönder";
+      const ta = document.getElementById("lp-wchat-in");
+      if (ta) { ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendWish(id); } }); if (window.innerWidth > 700) ta.focus(); }
+    }, 30);
+    clearInterval(chatTimer);
+    let lastN = (r.messages || []).length;
+    chatTimer = setInterval(() => {
+      const box = document.getElementById("lp-wchat");
+      if (!box) { clearInterval(chatTimer); return; }
+      const cur = wishById(id); if (!cur) return;
+      const n = (cur.messages || []).length;
+      if (n !== lastN) { lastN = n; box.innerHTML = chatHtml(cur); box.scrollTop = box.scrollHeight; markRead(cur); }
+    }, 2500);
+  };
+  function markRead(r) {
+    const f = isAdm() ? "unreadAdmin" : "unreadUser";
+    if (!r[f]) return;
+    r[f] = false;
+    try { localCacheSave(); } catch (e) {}
+    try { _firestore.collection("requests").doc(r.id).set({ [f]: false }, { merge: true }).catch(() => {}); } catch (e) {}
+    setTimeout(() => { try { refreshWishViews(); } catch (e) {} }, 50);
+  }
+  function sendWish(id) {
+    const ta = document.getElementById("lp-wchat-in");
+    const text = (ta && ta.value || "").trim();
+    if (!text) { showToast("Mesaj yazın", "warn"); return; }
+    const r = wishById(id); if (!r) return;
+    const adm = isAdm();
+    const msg = { id: "m_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), by: adm ? "admin" : "user", uid: currentUser.id, name: currentUser.name || currentUser.username || "", text, at: new Date().toISOString() };
+    r.messages = [...(Array.isArray(r.messages) ? r.messages : []), msg];
+    r.updatedAt = msg.at;
+    const upd = { updatedAt: msg.at };
+    if (adm) { r.unreadUser = true; upd.unreadUser = true; if (r.status === "open" || !r.status) { r.status = "in_progress"; upd.status = "in_progress"; } }
+    else { r.unreadAdmin = true; upd.unreadAdmin = true; }
+    try { localCacheSave(); } catch (e) {}
+    try {
+      upd.messages = firebase.firestore.FieldValue.arrayUnion(msg);
+      _firestore.collection("requests").doc(id).set(upd, { merge: true }).catch(e => { console.warn("wish msg", e); showToast("Mesaj gönderilemedi", "err"); });
+    } catch (e) { showToast("Mesaj gönderilemedi", "err"); return; }
+    // Karşı tarafa bildirim
+    try {
+      const body = (r.title ? r.title + " — " : "") + text.slice(0, 120);
+      if (adm) notifyUsers([r.userId], "Dilek kutusu: yanıt geldi", body, "ct-wish-" + id + "-" + msg.id);
+      else if (r.adminId) notifyUsers([r.adminId], "Dilek kutusu: yeni mesaj", (r.userName ? r.userName + ": " : "") + body, "ct-wish-" + id + "-" + msg.id);
+      else lpNotifyAdmins("Dilek kutusu: yeni mesaj", (r.userName ? r.userName + ": " : "") + body, "ct-wish-" + id + "-" + msg.id);
+    } catch (e) {}
+    if (ta) ta.value = "";
+    const box = document.getElementById("lp-wchat");
+    if (box) { box.innerHTML = chatHtml(r); box.scrollTop = box.scrollHeight; }
+    try { refreshWishViews(); } catch (e) {}
+  }
+  function notifyUsers(ids, title, body, tag) {
+    if (typeof enqueueUserNotifs !== "function") return;
+    const list = (ids || []).filter(Boolean).map((uid, k) => ({ userId: uid, title, body, kind: "wish", tag: tag + "-" + k, id: (tag + "-" + k).replace(/^ct-/, "") }));
+    if (list.length) void enqueueUserNotifs(list).catch(() => {});
+  }
+  // lPerson yöneticilerini bul (platformAdmin), 10 dk önbellek
+  let _admCache = null, _admAt = 0;
+  async function adminIds() {
+    if (_admCache && Date.now() - _admAt < 600000) return _admCache;
+    let ids = (DB.users || []).filter(u => u.role === "platformAdmin").map(u => u.id);
+    try {
+      const snap = await _firestore.collection("users").where("role", "==", "platformAdmin").get();
+      ids = [...new Set([...ids, ...snap.docs.map(d => d.id)])];
+    } catch (e) {}
+    _admCache = ids; _admAt = Date.now();
+    return ids;
+  }
+  window.lpNotifyAdmins = lpNotifyAdmins;
+  async function lpNotifyAdmins(title, body, tag) {
+    try { const ids = (await adminIds()).filter(id => id !== (currentUser && currentUser.id)); notifyUsers(ids, title, body, tag); } catch (e) {}
+  }
+  // Yeni dilek gelince yöneticiye bildirim
+  function hookSubmitWish() {
+    const o = window.submitWishbox;
+    if (typeof o !== "function" || o.__lpux5) return;
+    const w = function () {
+      const before = new Set(((DB.requests || []).filter(r => r.type === "wish")).map(r => r.id));
+      const ret = o.apply(this, arguments);
+      try {
+        const nw = (DB.requests || []).find(r => r.type === "wish" && !before.has(r.id));
+        if (nw) {
+          nw.unreadAdmin = true;
+          try { _firestore.collection("requests").doc(nw.id).set({ unreadAdmin: true }, { merge: true }).catch(() => {}); } catch (e) {}
+          lpNotifyAdmins("Dilek kutusu: yeni istek", (nw.companyName ? nw.companyName + " · " : "") + (nw.userName ? nw.userName + ": " : "") + (nw.title || "") + (nw.body ? " — " + String(nw.body).slice(0, 100) : ""), "ct-wish-new-" + nw.id);
+        }
+      } catch (e) {}
+      return ret;
+    };
+    w.__lpux5 = true; window.submitWishbox = w;
+  }
+  function addChatButtons(listId, unreadField) {
+    const el = document.getElementById(listId);
+    if (!el) return;
+    el.querySelectorAll("button[onclick^=\"openEditWishModal(\"]").forEach(b => {
+      const m = /openEditWishModal\('([^']+)'\)/.exec(b.getAttribute("onclick") || "");
+      if (!m || b.parentNode.querySelector(".lp-wchat-btn")) return;
+      const r = wishById(m[1]); if (!r) return;
+      const n = (r.messages || []).length;
+      const cb = document.createElement("button");
+      cb.type = "button"; cb.className = "btn btn-primary btn-sm lp-wchat-btn";
+      cb.innerHTML = (isAdm() ? "💬 Yanıtla" : "💬 Mesajlar") + (n ? ` (${n})` : "");
+      cb.onclick = () => window.lpOpenWishChat(r.id);
+      b.parentNode.insertBefore(cb, b);
+      if (r[unreadField]) {
+        const item = b.closest(".stpl-item");
+        const pill = item && item.querySelector(".pa-pill");
+        if (pill && !item.querySelector(".lp-wbadge")) pill.insertAdjacentHTML("afterend", '<span class="lp-wbadge">● Yeni mesaj</span>');
+      }
+    });
+  }
+
+  function boot() {
+    wrap("renderEmployeesPage", empMenus);
+    wrap("renderPatronDashboard", summaryLabels);
+    wrap("renderMyProfileCard", moveShowcase);
+    patchSettingsGroups();
+    hookSubmitWish();
+    wrap("renderPaWishboxList", () => addChatButtons("pa-wishbox-list", "unreadAdmin"));
+    wrap("renderWishboxPage", () => addChatButtons("wishbox-mine-list", "unreadUser"));
+    try { moveShowcase(); } catch (e) {}
+    try { summaryLabels(); } catch (e) {}
+    try { empMenus(); } catch (e) {}
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();
+</script>
+<!-- /LP_UX5_V1 -->

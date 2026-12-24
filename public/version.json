@@ -1,11 +1,10 @@
 {
-    "version":  "1.1.46",
-    "apkUrl":  "https://lperson.web.app/lperson-latest.apk",
-    "notes":  "## Herkes\n- Ay Görünümü ve Bugün satırları sadeleşti: daha ince, durum süre yanında küçük yazı.\n- Uygulama ikonuna 6 yeni seçenek: Neon, Gün batımı, Minimal çizgi, Altın, Pastel, Retro dalga.\n## Patron\n- Satır, etiket ve durum ayarlarının hepsi yeni sade görünümle çalışır.\n",
-    "publishedAt":  "2026-12-02T11:18:08.9375572Z",
-    "minNativeCode":  134,
-    "webVersion":  "1.1.47",
-    "webNotes":  "## Herkes\n- Uygulama daha hızlı açılıyor ve daha az veri kullanıyor.\n## Patron\n- Ana ekran sunucudan tekrar tekrar veri çekmeden canlı güncelleniyor.\n",
+    "version":  "1.1.85",
+    "apkUrl":  "https://github.com/mehmetllose/lperson/releases/latest/download/lperson-latest.apk",
+    "notes":  "## Herkes\n- Kar teması seçiliyken artık her mevsim kar yağıyor.\n- Bahar teması koyu gül kurusu tonlarla yenilendi, yazılar rahat okunuyor.\n- Gizli Köşe düzenlendi: tema, ana ekran kartları ve QR widget\u0027ı ayrı satırlarda.\n- Kart vitrinine efekt, fotoğraf çerçevesi, ad stili ve ad yanına simge eklendi; kapaklar sadeleşti.\n- Kar topu, parmağını veya imleci hızlı ya da uzağa götürünce artık takılmıyor.\n- Profil resimleri ve kapaklardaki kare kesik kenar düzeldi.\n- Ayarlarda çerçeveye yapışan yazılar düzeldi.\n- Yeni uygulama ikonları: Okyanus, Kış, Kağıt, Orman, Gece.\n\n## Sadece personel\n- Aylık hedefte sabit çalıştığın saat artık Gizli Köşe\u0027den ayarlanıyor; izinli günler ve hafta tatili hesaba katılmıyor, saatlik ücret kartta görünmüyor.\n",
+    "publishedAt":  "2026-12-24T15:37:09.5176730Z",
+    "webVersion":  "1.1.85",
+    "webNotes":  "## Herkes\n- Kar teması seçiliyken artık her mevsim kar yağıyor.\n- Bahar teması koyu gül kurusu tonlarla yenilendi, yazılar rahat okunuyor.\n- Gizli Köşe düzenlendi: tema, ana ekran kartları ve QR widget\u0027ı ayrı satırlarda.\n- Kart vitrinine efekt, fotoğraf çerçevesi, ad stili ve ad yanına simge eklendi; kapaklar sadeleşti.\n- Kar topu, parmağını veya imleci hızlı ya da uzağa götürünce artık takılmıyor.\n- Profil resimleri ve kapaklardaki kare kesik kenar düzeldi.\n- Ayarlarda çerçeveye yapışan yazılar düzeldi.\n- Yeni uygulama ikonları: Okyanus, Kış, Kağıt, Orman, Gece.\n\n## Sadece personel\n- Aylık hedefte sabit çalıştığın saat artık Gizli Köşe\u0027den ayarlanıyor; izinli günler ve hafta tatili hesaba katılmıyor, saatlik ücret kartta görünmüyor.\n",
     "webManifest":  "https://lperson.web.app/ota/manifest.json",
-    "webPublishedAt":  "2026-12-02T18:38:25.3800669Z"
+    "minNativeCode":  134
 }

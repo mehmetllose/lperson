@@ -1,0 +1,309 @@
+<!-- LP_UI_TIDY_V2: sade performans kuralları (aç/kapat), otomatik eksileri silme, hesaba bağlı özelleştirme (web/mobil ayrı), kısa sol panel -->
+<style id="lp-ui-tidy-v2">
+  /* ── Performans kuralları ── */
+  .pr2-intro { font-size: 12.5px; color: var(--text3); line-height: 1.55; margin: 4px 0 12px; }
+  .pr2-who { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .pr2-who select { flex: 1 1 200px; min-width: 0; height: 40px; border-radius: 10px; background: var(--bg3); border: 1.5px solid var(--border); color: var(--text); padding: 0 12px; font-size: 13px; }
+  .pr2-who small { flex-basis: 100%; font-size: 11px; color: var(--text3); line-height: 1.5; }
+  .pr2-list { display: flex; flex-direction: column; gap: 8px; }
+  .pr2-rule { border: 1px solid var(--border); border-radius: 14px; background: var(--bg3); overflow: hidden; transition: opacity .15s; }
+  .pr2-head { display: flex; align-items: center; gap: 10px; padding: 11px 12px; cursor: pointer; user-select: none; }
+  .pr2-ic { width: 34px; height: 34px; border-radius: 10px; flex: 0 0 34px; display: flex; align-items: center; justify-content: center; font-size: 17px; background: var(--bg2); }
+  .pr2-t { flex: 1; min-width: 0; }
+  .pr2-t b { display: block; font-size: 13.5px; color: var(--text); font-weight: 700; }
+  .pr2-t small { display: block; font-size: 11.5px; color: var(--text3); line-height: 1.4; margin-top: 2px; }
+  .pr2-chev { color: var(--text3); font-size: 18px; transition: transform .18s; flex: 0 0 auto; padding: 0 2px; }
+  .pr2-rule.open .pr2-chev { transform: rotate(90deg); }
+  .pr2-body { display: none; padding: 2px 14px 10px; border-top: 1px solid var(--border); }
+  .pr2-rule.open .pr2-body { display: block; }
+  .pr2-rule.off .pr2-t b { color: var(--text3); }
+  .pr2-rule.off .pr2-ic { filter: grayscale(1); opacity: .5; }
+  .pr2-rule.off .pr2-t small::before { content: "Kapalı · puanı etkilemez. "; color: var(--red); font-weight: 700; }
+  .pr2-sw { position: relative; width: 44px; height: 26px; flex: 0 0 44px; cursor: pointer; }
+  .pr2-sw input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .pr2-sw span { position: absolute; inset: 0; border-radius: 99px; background: var(--bg4, #333); border: 1px solid var(--border2); transition: background .18s; }
+  .pr2-sw span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text3); transition: transform .18s, background .18s; }
+  .pr2-sw input:checked + span { background: color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+  .pr2-sw input:checked + span::after { transform: translateX(18px); background: var(--accent); }
+  .pr2-sw input:disabled + span { opacity: .45; cursor: not-allowed; }
+  .pr2-sec { margin-top: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg3); }
+  .pr2-sec > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; font-weight: 700; font-size: 13.5px; color: var(--text); }
+  .pr2-sec > summary::-webkit-details-marker { display: none; }
+  .pr2-sec > summary small { font-weight: 500; color: var(--text3); font-size: 11.5px; margin-left: auto; }
+  .pr2-sec > summary::after { content: "›"; color: var(--text3); font-size: 18px; transition: transform .18s; }
+  .pr2-sec[open] > summary::after { transform: rotate(90deg); }
+  .pr2-sec-body { padding: 0 14px 12px; }
+  .pr2-sec-body .pr-hint { font-size: 11.5px; color: var(--text3); line-height: 1.5; margin-bottom: 8px; }
+  .pr2-note { font-size: 11px; color: var(--text3); margin-top: 6px; line-height: 1.5; }
+
+  /* Duyurular: tam genişlik */
+  #page-announcements .ann-page { max-width: none !important; width: 100% !important; margin: 0 !important; }
+</style>
+<script>
+(function () {
+  if (window.__lpUiTidyV2) return; window.__lpUiTidyV2 = true;
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const enc = s => encodeURIComponent(String(s || ""));
+
+  /* ═════════ 1) Performans: kural aç/kapat ═════════ */
+  const RULE_KINDS = ["late", "early", "miss", "short", "open", "task", "req", "ot", "help"];
+  function perfOffMap() {
+    const s = (typeof getSettings === "function" ? getSettings() : null) || {};
+    const o = s.perfOff && typeof s.perfOff === "object" ? s.perfOff : {};
+    const out = {};
+    RULE_KINDS.forEach(k => { if (o[k] === true) out[k] = true; });
+    return out;
+  }
+  window.lpPerfOffMap = perfOffMap;
+
+  if (typeof collectWorkerPerformance === "function") {
+    const _collect = collectWorkerPerformance;
+    window.collectWorkerPerformance = function (w, year, month) {
+      const s = _collect.apply(this, arguments);
+      try {
+        const off = perfOffMap();
+        if (!s || !Object.keys(off).length) return s;
+        const ARR = { miss: "missed", late: "late", early: "early", short: "short", open: "openShifts", task: "taskOpen", req: "reqHits" };
+        Object.keys(ARR).forEach(k => { if (off[k] && Array.isArray(s[ARR[k]])) s[ARR[k]].forEach(x => { x.cost = 0; }); });
+        let cuts = (s.cuts || []).filter(c => !off[c.id] && c.id !== "adjPlus" && c.id !== "adjMinus");
+        if (off.help && Array.isArray(s.manual)) s.manual = s.manual.filter(m => m.src !== "help");
+        const manual = s.manual || [];
+        s.manualPlus = manual.filter(m => m.sign > 0).reduce((a, m) => a + m.pts, 0);
+        s.manualMinus = manual.filter(m => m.sign < 0).reduce((a, m) => a + m.pts, 0);
+        const autoWork = s.autoScore != null;
+        const penalty = cuts.reduce((a, c) => a + (c.points < 0 ? -c.points : 0), 0);
+        const bonus = cuts.reduce((a, c) => a + (c.points > 0 ? c.points : 0), 0);
+        const autoScore = Math.max(0, Math.min(150, autoWork ? (100 - penalty + bonus) : 100));
+        const hasWork = autoWork || manual.length > 0;
+        s.score = hasWork ? Math.max(0, Math.min(150, autoScore + s.manualPlus - s.manualMinus)) : null;
+        s.autoScore = autoWork ? autoScore : null;
+        if (s.manualPlus) cuts.push({ id: "adjPlus", label: "Değerlendirme artısı", points: s.manualPlus, detail: manual.filter(m => m.sign > 0).length + " kayıt" });
+        if (s.manualMinus) cuts.push({ id: "adjMinus", label: "Değerlendirme eksisi", points: -s.manualMinus, detail: manual.filter(m => m.sign < 0).length + " kayıt" });
+        s.cuts = cuts;
+      } catch (e) { console.warn("perfOff", e); }
+      return s;
+    };
+  }
+
+  window.lpPerfToggle = async function (kind, on, el) {
+    if (!canEditPerformance()) return;
+    const s = getSettings();
+    const o = { ...(s.perfOff && typeof s.perfOff === "object" ? s.perfOff : {}) };
+    if (on) delete o[kind]; else o[kind] = true;
+    s.perfOff = o;
+    const card = el && el.closest(".pr2-rule");
+    if (card) card.classList.toggle("off", !on);
+    try { await saveSettings(); showToast(on ? "Kural açıldı" : "Kural kapatıldı, puanı artık etkilemez"); }
+    catch (e) { showToast("Kaydedilemedi", "warn"); }
+  };
+  window.lpPerfRuleOpen = function (head, ev) {
+    if (ev && ev.target && ev.target.closest(".pr2-sw")) return;
+    head.closest(".pr2-rule").classList.toggle("open");
+  };
+
+  /* Sade kural paneli (alan kimlikleri aynı: kaydetme eski fonksiyonla çalışır) */
+  if (typeof perfRulesPanel === "function") {
+    window.perfRulesPanel = function (limitsIn) {
+      const staffList = (DB.users || []).filter(u => u.companyId === currentUser?.companyId && u.role === "calisan" && !u.terminatedAt);
+      if (perfRulesUid && !staffList.some(u => u.id === perfRulesUid)) perfRulesUid = "";
+      const L = perfRulesUid ? getPerfLimits(perfRulesUid) : limitsIn;
+      const staffMode = !!perfRulesUid;
+      const intro = `<div class="pr2-intro">Her personel ayın başında <b>100 puanla</b> başlar. Aşağıdaki kurallar puanı düşürür ya da artırır. İstemediğin kuralı sağdaki anahtarla kapat; ayrıntı için satıra dokun.</div>`;
+      if (!canEditPerformance() || !perfRulesOpen) return intro;
+      const off = perfOffMap();
+      const hasOv = id => !!perfUserRuleOverride(id);
+      const ovCount = staffList.filter(u => hasOv(u.id)).length;
+      const who = `<div class="pr2-who">
+          <select onchange="setPerfRulesUid(this.value)" aria-label="Kurallar kimin için"><option value="">Şirket geneli (tüm personel)</option>${staffList.map(u => `<option value="${esc(u.id)}"${u.id === perfRulesUid ? " selected" : ""}>${esc(u.name || "Personel")}${hasOv(u.id) ? " · özel" : ""}</option>`).join("")}</select>
+          ${staffMode && hasOv(perfRulesUid) ? `<button type="button" class="btn btn-secondary btn-sm" onclick="resetPerfUserRules('${esc(perfRulesUid)}')">Şirket kurallarına döndür</button>` : ""}
+          <small>${staffMode ? "Yalnız bu personel için sayıları değiştirebilirsin. Kuralları açıp kapatmak şirket genelinde yapılır." : (ovCount ? ovCount + " personelde özel kural var." : "Bir personel seçerek ona özel sayılar tanımlayabilirsin.")}</small>
+        </div>`;
+      const helpPts = getHelpVisitPoints(perfRulesUid || undefined);
+      const fm = L.otRecoverMin ? L.otRecoverMin + " dk fazla mesai 1 eksiyi kapatır" : "telafi kapalı";
+      const rules = [
+        ["late", "⏰", "Geç kalma", `${L.late} dk tolerans · sonra ${L.lateBase} puan + her ${L.lateStep} dk 1 puan (en çok ${L.lateCap})`,
+          perfField("perf-late-limit", "Tolerans", L.late, 0, 180, "dk", 1, "Bu kadar geç gelmek puan düşürmez.")
+          + perfField("perf-late-base", "İlk ceza", L.lateBase, 0, 15, "puan", 1, "Tolerans aşılınca düşen puan (erken çıkışta da kullanılır).")
+          + perfField("perf-late-step", "Ek ceza aralığı", L.lateStep, 5, 120, "dk", 1, "Her bu kadar dakika için 1 puan daha.")
+          + perfField("perf-late-cap", "Günlük en fazla", L.lateCap, 0, 30, "puan", 1, "")],
+        ["early", "🚪", "Erken çıkış", `${L.early} dk tolerans · geç kalma gibi hesaplanır (en çok ${L.earlyCap})`,
+          perfField("perf-early-limit", "Tolerans", L.early, 0, 180, "dk", 1, "Bu kadar erken çıkmak puan düşürmez.")
+          + perfField("perf-early-cap", "Günlük en fazla", L.earlyCap, 0, 30, "puan", 1, "")],
+        ["miss", "❌", "Gelmeme", `Planlı olup gelinmeyen her gün en az ${L.missFloor} puan`,
+          perfField("perf-miss-floor", "Gelmeme cezası (en az)", L.missFloor, 1, 40, "puan", 1, "Ayda az planlı gün varsa ceza kendiliğinden büyür.")],
+        ["short", "⏳", "Eksik çalışma", `Kısa eksik ${L.shortLight}, ${L.shortHours} saatten uzun eksik ${L.shortHeavy} puan`,
+          perfField("perf-short-hours", "Uzun eksik sınırı", L.shortHours, 0.2, 12, "sa", "0.1", "")
+          + perfField("perf-short-light", "Kısa eksik cezası", L.shortLight, 0, 30, "puan", 1, "")
+          + perfField("perf-short-heavy", "Uzun eksik cezası", L.shortHeavy, 0, 40, "puan", 1, "")],
+        ["open", "🔓", "Çıkış unutma", `Çıkış okutulmayan her vardiya ${L.openCost} puan`,
+          perfField("perf-open-cost", "Ceza", L.openCost, 0, 30, "puan", 1, "")],
+        ["task", "✅", "Yapılmayan görev", `Günlük görev ${L.taskCost}, haftalık görev ${L.weekCost} puan`,
+          perfField("perf-task-cost", "Günlük görev", L.taskCost, 0, 30, "puan", 1, "")
+          + perfField("perf-week-cost", "Haftalık görev", L.weekCost, 0, 30, "puan", 1, "")],
+        ["req", "📝", "Talep sınırı", `Ayda ${L.requests} talep ücretsiz, sonrakiler ${L.reqCost} puan`,
+          perfField("perf-request-limit", "Ücretsiz talep", L.requests, 0, 30, "adet", 1, "")
+          + perfField("perf-req-cost", "Fazladan talep cezası", L.reqCost, 0, 30, "puan", 1, "")],
+        ["ot", "➕", "Fazla mesai artısı", `${fm} · kalan saat +${L.otPerHour} (ayda en çok +${L.otCap})`,
+          perfField("perf-ot-recover-min", "Telafi oranı", L.otRecoverMin, 0, 240, "dk", 1, "0 = telafi kapalı.")
+          + perfField("perf-ot-per-hour", "Saat başına artı", L.otPerHour, 0, 10, "puan", "0.1", "")
+          + perfField("perf-ot-cap", "Aylık artı sınırı", L.otCap, 0, 20, "puan", 1, "")],
+        ["help", "🤝", "Yardıma gelme", `Vardiya dışı her yardım +${helpPts} puan`,
+          perfField("perf-help-pts", "Puan", helpPts, 1, 20, "puan", 1, "")],
+      ];
+      const ruleHtml = ([k, ic, name, sum, body]) => `<div class="pr2-rule${off[k] ? " off" : ""}" data-k="${k}">
+          <div class="pr2-head" onclick="lpPerfRuleOpen(this, event)">
+            <span class="pr2-ic">${ic}</span>
+            <div class="pr2-t"><b>${esc(name)}</b><small>${esc(sum)}</small></div>
+            <span class="pr2-chev">›</span>
+            <label class="pr2-sw" title="${off[k] ? "Kapalı" : "Açık"}" onclick="event.stopPropagation()"><input type="checkbox"${off[k] ? "" : " checked"}${staffMode ? " disabled" : ""} onchange="lpPerfToggle('${k}', this.checked, this)"><span></span></label>
+          </div>
+          <div class="pr2-body">${body}</div>
+        </div>`;
+      const crits = typeof getPerfCrits === "function" ? getPerfCrits() : [];
+      const critSec = staffMode ? "" : `<details class="pr2-sec"${window._pr2CritOpen ? " open" : ""} ontoggle="window._pr2CritOpen=this.open">
+          <summary>🏷️ Değerlendirme kriterleri <small>${crits.length} başlık</small></summary>
+          <div class="pr2-sec-body">
+            <div class="pr-hint">Elle artı/eksi verirken seçilen başlıklar. Adını değiştirebilir, sıralayabilir, silebilirsin.</div>
+            <div id="perf-crit-rows">${crits.map(perfCritRowHtml).join("")}</div>
+            <button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="perfCritAddRow()">+ Kriter ekle</button>
+          </div>
+        </details>`;
+      const grades = getPerfGrades(perfRulesUid || undefined);
+      const gradeSec = `<details class="pr2-sec"${window._pr2GradeOpen ? " open" : ""} ontoggle="window._pr2GradeOpen=this.open">
+          <summary>🎖️ Dereceler${staffMode ? " (bu personel)" : ""} <small>${grades.map(g => esc(g.name)).join(" · ")}</small></summary>
+          <div class="pr2-sec-body">
+            <div class="pr-hint">Her satır: bu puan ve üstü bu isimle gösterilir. En alttaki satır 0'dan başlar.</div>
+            <div id="perf-grades-rows">${perfGradeRowsHtml(perfRulesUid || undefined)}</div>
+            <button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="perfGradeAddRow()">+ Derece ekle</button>
+          </div>
+        </details>`;
+      return intro + who + `<div class="pr2-list">${rules.map(ruleHtml).join("")}</div>` + critSec + gradeSec
+        + `<div class="pr2-note">Anahtarlar hemen kaydedilir. Sayıları değiştirdiysen aşağıdan kaydet.</div>`
+        + `<div class="pr-save"><button type="button" class="btn btn-primary" onclick="savePerfLimits()">${staffMode ? "Bu personel için kaydet" : "Kuralları kaydet"}</button></div>`;
+    };
+  }
+
+  /* ═════════ 2) Performans: otomatik eksileri de silebilme ═════════ */
+  if (typeof perfTimelineItems === "function") {
+    window.perfTimelineItems = function (s) {
+      const items = [];
+      const add = (key, pts, crit, text, extra) => {
+        if (!key) return;
+        const n = Math.round(Number(pts) || 0);
+        const it = Object.assign({ key, pts: n, crit, text: text || "" }, extra || {});
+        if (it.ex && n !== 0) { it.manual = true; it.id = "ex|" + it.ex + "|" + (it.ref || ""); it.text += " · otomatik"; }
+        items.push(it);
+      };
+      const SAAT = perfCritLabel("saat", -1);
+      (s.late || []).forEach(x => add(x.key, -(x.cost || 0), SAAT, "Geç geldi · plan " + x.plan + ", giriş " + x.actual + " (" + x.over + " dk aşım)" + (x.recovered ? " · " + x.recovered + " puan fazla mesaiyle kapandı" : ""), { auto: true, ex: "late" }));
+      (s.early || []).forEach(x => add(x.key, -(x.cost || 0), SAAT, "Erken çıktı · plan " + x.plan + ", çıkış " + x.actual + (x.recovered ? " · " + x.recovered + " puan fazla mesaiyle kapandı" : ""), { auto: true, ex: "early" }));
+      (s.openShifts || []).forEach(x => add(x.key, -(x.cost || 0), SAAT, "Çıkış yapılmamış", { auto: true, ex: "open" }));
+      (s.missed || []).forEach(x => add(x.key, -(x.cost || 0), "Devam", "İşe gelmedi" + (x.plan ? " · plan " + x.plan : ""), { auto: true, ex: "miss" }));
+      (s.short || []).forEach(x => add(x.key, -(x.cost || 0), "Çalışma süresi", "Plan " + x.expectedH.toFixed(1) + " sa, çalışılan " + x.actualH.toFixed(1) + " sa", { auto: true, ex: "short" }));
+      if (s.taskMode === "month") (s.taskOpen || []).forEach(x => add(x.key, -(x.cost || 0), perfCritLabel("gorev", -1), "Açık görev: " + x.text, { auto: true, ex: "task", ref: x.id }));
+      (s.reqHits || []).forEach(x => { if (!x.within) add(x.key, -(x.cost || 0), "Talep sınırı", perfReqTypeLabel(x.type) + " · ücretsiz talep sınırı aşıldı", { auto: true, ex: "req", ref: x.id }); });
+      (s.manual || []).forEach(m => add(m.key, m.sign * m.pts, perfCritLabel(m.crit, m.sign, m.critName), m.note || (m.src === "help" ? "Vardiya dışında yardıma geldi" : "Performans değerlendirmesi"), { manual: true, id: m.id, byName: m.byName }));
+      return items.filter(i => i.pts !== 0 || i.manual);
+    };
+  }
+  if (typeof perfAdjDelete === "function") {
+    const _del = perfAdjDelete;
+    window.perfAdjDelete = async function (uidEnc, keyEnc, idEnc) {
+      const id = decodeURIComponent(idEnc || "");
+      if (!id.startsWith("ex|")) return _del.apply(this, arguments);
+      if (!canEditPerformance()) return;
+      const [, kind, ref] = id.split("|");
+      const uid = decodeURIComponent(uidEnc || ""), key = decodeURIComponent(keyEnc || "");
+      const ok = await lpConfirm("Bu otomatik eksi puandan kaldırılsın mı?\nGeri almak için «Ayrıntılı kayıtlar ve istisnalar» bölümünü kullanabilirsin.", { title: "Eksi silinsin mi?", okText: "Sil", danger: true });
+      if (!ok) return;
+      const note = "Patron kaldırdı";
+      const done = kind === "task" ? await writePerfTaskExcuse(uid, key, ref, note)
+        : kind === "req" ? await writePerfRequestExcuse(ref, note)
+        : await writePerfDayExcuse(uid, key, kind, note);
+      if (!done) return;
+      showToast("Eksi kaldırıldı, puan yeniden hesaplandı");
+      if (currentPage === "analytics") renderAnalyticsPage();
+    };
+  }
+
+  /* ═════════ 3) Özelleştirmeler hesaba bağlı (web ve mobil ayrı) ═════════ */
+  const isApp = (() => { try { return !!(window.Capacitor && (window.Capacitor.isNativePlatform ? window.Capacitor.isNativePlatform() : window.Capacitor.platform !== "web")) || !!window.AndroidWebOta; } catch (e) { return false; } })();
+  const SLOT = isApp ? "app" : "web";
+  const tsKey = () => "lp_prefs2_ts_" + SLOT + "_" + (currentUser?.id || "");
+  let applying = false, upT = null, lastSent = "";
+  function snapshot() {
+    try { return typeof lpPrefsSnapshot === "function" ? lpPrefsSnapshot() : {}; } catch (e) { return {}; }
+  }
+  function remoteSlot() {
+    const u = currentUser && ((DB.users || []).find(x => x.id === currentUser.id) || currentUser);
+    const r = (u && u.uiPrefs2 && u.uiPrefs2[SLOT]) || (currentUser && currentUser.uiPrefs2 && currentUser.uiPrefs2[SLOT]);
+    return r && typeof r === "object" && r.data && typeof r.data === "object" ? r : null;
+  }
+  async function upload() {
+    if (!currentUser?.id || window.__inlineWidgetHost || window.LP_DEMO_MODE) return;
+    const data = snapshot();
+    const sig = JSON.stringify(data);
+    if (sig === lastSent) return;
+    const ts = Date.now();
+    const payload = { ts, data };
+    try {
+      if (!(_fbReady && _firestore)) return;
+      await _firestore.collection("users").doc(currentUser.id).update({ ["uiPrefs2." + SLOT]: payload });
+      lastSent = sig;
+      currentUser.uiPrefs2 = { ...(currentUser.uiPrefs2 || {}), [SLOT]: payload };
+      const u = (DB.users || []).find(x => x.id === currentUser.id);
+      if (u && u !== currentUser) u.uiPrefs2 = { ...(u.uiPrefs2 || {}), [SLOT]: payload };
+      try { localStorage.setItem(tsKey(), String(ts)); } catch (e) {}
+    } catch (e) { console.warn("uiPrefs2", e && e.message); }
+  }
+  const _oldChanged = window.__lpPrefsChanged;
+  window.__lpPrefsChanged = function (k) {
+    if (applying) return;
+    try { if (typeof _oldChanged === "function") _oldChanged(k); } catch (e) {}
+    clearTimeout(upT);
+    upT = setTimeout(upload, 3000);
+  };
+  function rerender() {
+    try { applyUiThemePrefs(); } catch (e) {}
+    try { applyAnimLevel(); } catch (e) {}
+    try { const lf = localStorage.getItem("lp_font"); if (lf && lf !== "default") document.documentElement.setAttribute("data-font", lf); else document.documentElement.removeAttribute("data-font"); } catch (e) {}
+    try { restoreDesktopNavCollapsed(); } catch (e) {}
+    try { if (typeof currentPage === "string" && currentPage) navTo(currentPage); } catch (e) {}
+  }
+  /** Hesaptaki tercih daha yeniyse bu cihaza uygula; bu cihaz daha yeniyse ya da hesapta yoksa yükle. */
+  window.lpPrefsSync = function (canRender) {
+    if (!currentUser?.id || window.__inlineWidgetHost) return false;
+    const r = remoteSlot();
+    const localTs = Number(localStorage.getItem(tsKey()) || 0);
+    if (r && Number(r.ts) > localTs) {
+      applying = true;
+      try {
+        const rx = window.__lpPrefRx;
+        Object.keys(r.data).forEach(k0 => {
+          const k = k0.replace(/·/g, ".");
+          if ((!rx || rx.test(k)) && typeof r.data[k0] === "string" && localStorage.getItem(k) !== r.data[k0]) localStorage.setItem(k, r.data[k0]);
+        });
+        localStorage.setItem(tsKey(), String(r.ts));
+        lastSent = JSON.stringify(snapshot());
+      } catch (e) {} finally { applying = false; }
+      if (canRender) rerender();
+      return true;
+    }
+    if (!r || localTs > Number(r.ts || 0)) { clearTimeout(upT); upT = setTimeout(upload, 6000); }
+    return false;
+  };
+  if (typeof launchApp === "function") {
+    const _launch = launchApp;
+    window.launchApp = function () {
+      try { window.lpPrefsSync(false); } catch (e) {}
+      const out = _launch.apply(this, arguments);
+      // Hesap belgesi açılıştan sonra canlı dinleyiciyle gelirse (ek okuma yok) bir kez daha bak
+      let n = 0;
+      const iv = setInterval(() => { n++; try { if (window.lpPrefsSync(true) || n >= 8) clearInterval(iv); } catch (e) { clearInterval(iv); } }, 2500);
+      return out;
+    };
+  }
+
+})();
+</script>
+<!-- /LP_UI_TIDY_V2 -->

@@ -55,7 +55,9 @@ public class NotifyWatchService extends Service {
     private static final String THEME_PREFS = "lperson_ui_theme";
     private static final int ONGOING_ID = 71001;
     private static final int KICK_REQ = 7701;
-    private static final long POLL_MS = 3000L;
+    // LP_READS_V2: 3 sn'de bir yoklama günde yüz binlerce Firestore okuması yapıyordu.
+    // Yalnız FCM olmayan cihazlarda yedek olarak, 15 dk'da bir çalışır.
+    private static final long POLL_MS = 15L * 60L * 1000L;
     static final String API_KEY = "AIzaSyDjWLbIB00JTBjvcq1sZtFVeT7JbsWAF6c";
     private static final String DOC_ROOT =
             "https://firestore.googleapis.com/v1/projects/lperson/databases/(default)/documents/";
@@ -151,6 +153,12 @@ public class NotifyWatchService extends Service {
     }
 
     private static void poll(Context ctx) throws Exception {
+        // LP_READS_V2: FCM etkinse yoklayıcı zaten bildirim basmıyor → hiç okuma yapma, yoklamayı bitir.
+        if (fcmActive(ctx)) {
+            watching = false;
+            cancelAllKicks(ctx);
+            return;
+        }
         String uid = readSessionUid(ctx);
         if (uid.isEmpty()) {
             watching = false;
@@ -185,7 +193,7 @@ public class NotifyWatchService extends Service {
             if (!cur.isEmpty()) currency = cur;
         } catch (Exception ignored) {}
 
-        if ("patron".equals(role)) pollPatron(ctx, companyId, primed, clock, req);
+        if ("patron".equals(role)) pollPatron(ctx, companyId, primed, clock, req, currency);
         else pollWorker(ctx, uid, myName, primed, req, currency);
         pollShiftNotifs(ctx, me, primed);
         pollTrayNotifs(ctx, uid, primed);
@@ -196,11 +204,8 @@ public class NotifyWatchService extends Service {
                 .commit();
     }
 
-    private static void pollPatron(Context ctx, String companyId, boolean primed, JSONObject clock, JSONObject req) throws Exception {
-        JSONObject company = getFields("companies/" + enc(companyId) + "?mask.fieldPaths=settings");
-        JSONObject settings = mapFields(company == null ? null : company.optJSONObject("settings"));
-        String currency = str(settings, "currency");
-        if (currency.isEmpty()) currency = "₺";
+    private static void pollPatron(Context ctx, String companyId, boolean primed, JSONObject clock, JSONObject req, String currency) throws Exception {
+        if (currency == null || currency.isEmpty()) currency = "₺";
 
         JSONArray users = runQuery(selectQuery("users", "companyId", companyId, 80,
                 new String[]{"role", "name", "companyId", "terminatedAt"}));
@@ -450,6 +455,7 @@ public class NotifyWatchService extends Service {
         } catch (Exception e) {
             return;
         }
+        java.util.LinkedHashSet<String> liveIds = new java.util.LinkedHashSet<>(); // LP_NOTIF_FIX_V1
         for (int i = 0; i < docs.length(); i++) {
             JSONObject doc = docs.optJSONObject(i);
             if (doc == null) continue;
@@ -457,6 +463,7 @@ public class NotifyWatchService extends Service {
             if (f == null) continue;
             String id = docId(doc);
             if (id.isEmpty()) continue;
+            liveIds.add(id);
             String title = str(f, "title");
             String body = str(f, "body");
             String tag = str(f, "tag");
@@ -468,13 +475,16 @@ public class NotifyWatchService extends Service {
         }
         // Çok büyümesin
         if (nowSeen.length() > 120) {
+            // Sunucuda hâlâ duran kimlikler mutlaka kalsın; yoksa yeniden bildirim olarak basılırlar.
             JSONObject trimmed = new JSONObject();
-            int n = 0;
-            Iterator<String> it = nowSeen.keys();
-            while (it.hasNext()) {
-                String k = it.next();
-                if (n++ >= 80) break;
+            for (String k : liveIds) {
                 try { trimmed.put(k, "1"); } catch (Exception ignored) {}
+            }
+            java.util.ArrayList<String> rest = new java.util.ArrayList<>();
+            Iterator<String> it = nowSeen.keys();
+            while (it.hasNext()) { String k = it.next(); if (!liveIds.contains(k)) rest.add(k); }
+            for (int j = Math.max(0, rest.size() - 80); j < rest.size(); j++) {
+                try { trimmed.put(rest.get(j), "1"); } catch (Exception ignored) {}
             }
             nowSeen = trimmed;
         }

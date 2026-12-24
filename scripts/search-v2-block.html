@@ -1,0 +1,392 @@
+<!-- LP_SEARCH_V2: arama sol panelde, daha geniş ve akıllı arama -->
+<style>
+  /* Eski üst çubuk arama düğmeleri gizli: arama sol panelde */
+  #lpsr-btn-d, #lpsr-btn-m { display: none !important; }
+  .lpsr-side { display: flex; align-items: center; gap: 9px; width: calc(100% - 24px); margin: 4px 12px 10px; padding: 9px 11px;
+    background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; color: var(--text3); font: inherit; font-size: 13px;
+    cursor: pointer; text-align: left; transition: border-color .15s, color .15s; }
+  .lpsr-side:hover, .lpsr-side:focus-visible { border-color: var(--accent); color: var(--text2); outline: none; }
+  .lpsr-side svg { flex-shrink: 0; }
+  .lpsr-side span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lpsr-side kbd { font-size: 10px; border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; color: var(--text3); font-family: inherit; }
+  @media (max-width: 900px) { .lpsr-side kbd { display: none; } }
+  body.nav-collapsed .lpsr-side span, body.nav-collapsed .lpsr-side kbd { display: none; }
+  .lpsr-more { display: block; width: 100%; background: none; border: 0; color: var(--accent); font: inherit; font-size: 12px; font-weight: 700; padding: 6px 16px 8px 57px; text-align: left; cursor: pointer; }
+  .lpsr-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 16px 10px; }
+  .lpsr-chip { background: var(--bg3); border: 1px solid var(--border); color: var(--text2); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 11px; cursor: pointer; }
+  .lpsr-chip:hover { border-color: var(--accent); color: var(--text); }
+  .lpsr-flash { animation: lpsrFlash 1.6s ease; }
+  @keyframes lpsrFlash { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+</style>
+<script>
+(function () {
+  "use strict";
+  const TRMAP = { "ı": "i", "İ": "i", "ş": "s", "Ş": "s", "ğ": "g", "Ğ": "g", "ü": "u", "Ü": "u", "ö": "o", "Ö": "o", "ç": "c", "Ç": "c", "â": "a", "î": "i", "û": "u" };
+  const norm = s => String(s == null ? "" : s).replace(/[ıİşŞğĞüÜöÖçÇâîû]/g, c => TRMAP[c]).toLowerCase();
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const MONTHS = ["ocak", "subat", "mart", "nisan", "mayis", "haziran", "temmuz", "agustos", "eylul", "ekim", "kasim", "aralik"];
+  const MONTHS_TR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+  const p2 = n => String(n).padStart(2, "0");
+  const isPat = () => !!(currentUser && currentUser.role === "patron");
+  const REQ_LBL = { hour: "Saat düzeltme", leave: "İzin talebi", adv: "Avans talebi", shift_swap: "Vardiya takası", help_visit: "Yardım", overtime: "Fazla mesai" };
+  function canPage(p) {
+    if (isPat()) return true;
+    try {
+      if (p === "advances") return canManageCompanyAdvances();
+      const perm = managerPermissionForPage(p);
+      return !!(perm && isCompanyManagerFor(perm));
+    } catch (e) { return false; }
+  }
+  const users = () => (typeof DB !== "undefined" && DB.users) || [];
+  const userById = id => users().find(u => u.id === id);
+  // Para birimi metnini de aranabilir yap: 1500 → "1500 1.500 1.500,00"
+  const moneyKeys = n => { const x = Number(n) || 0; return [String(x), x.toLocaleString("tr-TR"), x.toLocaleString("tr-TR", { minimumFractionDigits: 2 })].join(" "); };
+  const dateKeys = d => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ""));
+    if (!m) return String(d || "");
+    const mi = +m[2] - 1;
+    return [d, `${m[3]}.${m[2]}.${m[1]}`, `${+m[3]}.${+m[2]}`, `${m[3]}.${m[2]}`, `${+m[3]} ${MONTHS[mi]}`, MONTHS[mi]].join(" ");
+  };
+  // Sorgu: kelimelere böl, hepsi metinde geçmeli. Puan: başlıkta / kelime başında geçerse yukarı.
+  function matcher(qRaw) {
+    const q = norm(qRaw).trim();
+    const toks = q.split(/\s+/).filter(Boolean);
+    const digits = q.replace(/\D/g, "");
+    return function (title, extra) {
+      const nt = norm(title), hay = nt + " " + norm(extra);
+      let score = 0;
+      for (const t of toks) {
+        let i = hay.indexOf(t);
+        if (i < 0) {
+          // sadece rakam sorgusu: telefon vb. boşluksuz eşleşsin
+          if (/^\d+$/.test(t) && hay.replace(/\D/g, "").indexOf(t) >= 0) { score += 1; continue; }
+          return 0;
+        }
+        const ti = nt.indexOf(t);
+        if (ti === 0) score += 6; else if (ti > 0 && /[\s·\-\/(]/.test(nt[ti - 1])) score += 4; else if (ti > 0) score += 3; else score += 1;
+      }
+      if (nt === q) score += 10;
+      return score;
+    };
+  }
+  function hl(text, qRaw) {
+    let out = esc(text);
+    const toks = norm(qRaw).trim().split(/\s+/).filter(t => t.length >= 1);
+    if (!toks.length) return out;
+    // basit vurgulama: normalize edilmiş metinde ilk eşleşmeleri işaretle
+    const t = String(text || ""), nt = norm(t);
+    const marks = [];
+    toks.forEach(k => { const i = nt.indexOf(k); if (i >= 0) marks.push([i, i + k.length]); });
+    if (!marks.length) return out;
+    marks.sort((a, b) => a[0] - b[0]);
+    let res = "", pos = 0;
+    marks.forEach(([a, b]) => { if (a < pos) return; res += esc(t.slice(pos, a)) + "<mark>" + esc(t.slice(a, b)) + "</mark>"; pos = b; });
+    return res + esc(t.slice(pos));
+  }
+  function parseDateQuery(qRaw) {
+    const q = norm(qRaw).trim();
+    const now = new Date();
+    let m = /^(\d{1,2})[.\/-](\d{1,2})(?:[.\/-](\d{2,4}))?$/.exec(q);
+    if (m) { let y = m[3] ? +m[3] : now.getFullYear(); if (y < 100) y += 2000; return { y, mo: +m[2] - 1, d: +m[1] }; }
+    m = /^(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?$/.exec(q);
+    if (m) { const mi = MONTHS.findIndex(x => x.startsWith(m[2]) && m[2].length >= 3); if (mi >= 0) return { y: m[3] ? +m[3] : now.getFullYear(), mo: mi, d: +m[1] }; }
+    if (q === "bugun") return { y: now.getFullYear(), mo: now.getMonth(), d: now.getDate() };
+    if (q === "dun") { const t = new Date(now.getTime() - 86400000); return { y: t.getFullYear(), mo: t.getMonth(), d: t.getDate() }; }
+    return null;
+  }
+  function gotoMonthFor(uid, y, mo) {
+    try { viewMonth = { year: y, month: mo }; } catch (e) {}
+    navTo("month");
+    setTimeout(() => {
+      const s = document.getElementById("month-worker-sel");
+      if (s && uid && [...s.options].some(o => o.value === uid)) { s.value = uid; s.dispatchEvent(new Event("change", { bubbles: true })); }
+      else { try { renderMonthPage(); } catch (e) {} }
+    }, 80);
+  }
+  function flashEl(el) { if (!el) return; try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} el.classList.remove("lpsr-flash"); void el.offsetWidth; el.classList.add("lpsr-flash"); }
+  function gotoSettingsCard(id, title) {
+    navTo("settings");
+    setTimeout(() => {
+      let card = id ? document.getElementById(id) : null;
+      if (!card) card = [...document.querySelectorAll("#page-settings .card")].find(c => (c.querySelector(".card-title") || {}).textContent === title);
+      if (!card) return;
+      try { if (card.dataset.lpGroup && window.lpApplySettingsGroups) window.lpApplySettingsGroups(card.dataset.lpGroup); } catch (e) {}
+      setTimeout(() => flashEl(card), 350);
+    }, 450);
+  }
+
+  function collect(qRaw) {
+    const match = matcher(qRaw);
+    const groups = [];
+    const push = (title, items) => {
+      items = items.filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc || (b.ord || 0) - (a.ord || 0));
+      if (items.length) groups.push({ title, items, best: items[0].sc });
+    };
+    const me = currentUser, cid = me && me.companyId;
+    const cur = (() => { try { return getCurrency(); } catch (e) { return "₺"; } })();
+    const fmtM = n => { try { return cur + fmtMoneyTL(n); } catch (e) { return cur + n; } };
+
+    // Sayfalar
+    const seen = new Set(), pages = [];
+    document.querySelectorAll("#nav-sidebar .nav-item, .sidebar .nav-item").forEach(btn => {
+      const lbl = (btn.querySelector(".nav-item-label") || btn).textContent.replace(/\s+/g, " ").trim();
+      if (!lbl || seen.has(lbl) || getComputedStyle(btn).display === "none") return;
+      if (btn.closest("[style*='display:none'], [style*='display: none']")) return;
+      seen.add(lbl);
+      pages.push({ ic: "↪", title: lbl, s: "Sayfaya git", sc: match(lbl, ""), go: () => btn.click() });
+    });
+    push("Sayfalar", pages);
+
+    // Hızlı işlemler
+    const acts = [];
+    const act = (title, words, fn, need) => { if (need === false) return; acts.push({ ic: "⚡", title, s: "Hızlı işlem", sc: match(title, words), go: fn }); };
+    if (isPat()) {
+      act("Yeni personel ekle", "calisan isci eleman ekle kaydet", () => { navTo("employees"); setTimeout(() => openAddEmployeeModal(), 120); }, typeof openAddEmployeeModal === "function");
+      act("Yeni duyuru yaz", "duyuru ilan mesaj ekle", () => { navTo("announcements"); setTimeout(() => openAnnModal(), 120); }, typeof openAnnModal === "function");
+    }
+    if (isPat() || canPage("advances")) act("Avans / ek kazanç ekle", "avans ver ekle prim odeme", () => { navTo("advances"); setTimeout(() => openAddAdvModal(), 150); }, typeof openAddAdvModal === "function");
+    push("Hızlı işlemler", acts);
+
+    // Personel
+    if (isPat() || canPage("employees")) {
+      const brs = (() => { try { return getCompanyBranches(); } catch (e) { return []; } })();
+      const ppl = users().filter(u => u.companyId === cid && u.role !== "platformAdmin").map(u => {
+        const br = brs.find(b => b.id === u.branchId);
+        const extra = [u.jobTitle, u.username, u.phone, u.email, u.iban, br && br.name, u.role === "patron" ? "patron yonetici" : "personel calisan", u.terminatedAt ? "ayrildi cikti eski" : "aktif"].filter(Boolean).join(" ");
+        return { ic: u.role === "patron" ? "👑" : "👤", title: u.name || "", s: [u.jobTitle, br && br.name, u.terminatedAt ? "Ayrıldı" : "", u.phone].filter(Boolean).join(" · ") || (u.role === "patron" ? "Patron" : "Personel"),
+          sc: match(u.name, extra), ord: u.terminatedAt ? 0 : 1,
+          go: () => { if (isPat() && u.role === "calisan") openEditEmployeeModal(u.id); else openUserProfileModal(u.id); } };
+      });
+      push("Personel", ppl);
+    }
+
+    // Tarih araması: o gün kim çalıştı
+    const dq = parseDateQuery(qRaw);
+    if (dq && (isPat() || canPage("month"))) {
+      const k = `${dq.y}-${p2(dq.mo + 1)}-${p2(dq.d)}`;
+      const lbl = `${dq.d} ${MONTHS_TR[dq.mo]} ${dq.y}`;
+      const rows = [];
+      users().filter(u => u.companyId === cid && u.role === "calisan").forEach(u => {
+        const r = ((DB.records || {})[u.id] || {})[k];
+        if (!r) return;
+        let h = 0; try { h = calcDayHours(r); } catch (e) {}
+        const sh = (r.shifts || []).filter(x => x.start).map(x => x.start + (x.end ? "–" + x.end : "→")).join(", ");
+        rows.push({ ic: "🗓", title: u.name + " · " + lbl, s: [r.leaveType ? "İzinli" : "", sh, h ? (typeof fmtHm === "function" ? fmtHm(h) : h.toFixed(1) + "s") : ""].filter(Boolean).join(" · ") || "Kayıt", sc: 20, go: () => gotoMonthFor(u.id, dq.y, dq.mo) });
+      });
+      if (!rows.length) rows.push({ ic: "🗓", title: lbl + " · Ay görünümünde aç", s: "Bu tarihte kayıt yok", sc: 15, go: () => gotoMonthFor("", dq.y, dq.mo) });
+      push("Tarih: " + lbl, rows);
+    }
+
+    // Talepler
+    try {
+      const reqs = isPat() || canPage("requests") ? getPatronCompanyRequests()
+        : getRequests().filter(r => r.type !== "wish" && (r.userId === me.id || r.peerId === me.id));
+      push("Talepler", reqs.map(r => {
+        const u = userById(r.userId);
+        const st = r.status === "approved" ? "Onaylandı" : r.status === "rejected" ? "Reddedildi" : "Bekliyor";
+        const title = (REQ_LBL[r.type] || "Talep") + (u ? " · " + u.name : "");
+        const extra = [st, r.note, r.reason, r.desc, dateKeys(r.startDate), dateKeys(r.endDate), dateKeys(r.dateKey), dateKeys((r.createdAt || "").slice(0, 10)), r.amount != null ? moneyKeys(r.amount) : "", st === "Bekliyor" ? "bekleyen onay" : ""].join(" ");
+        return { ic: "📋", title, s: [st, r.startDate || r.dateKey || (r.createdAt || "").slice(0, 10), r.amount != null ? fmtM(r.amount) : "", r.note || r.reason || ""].filter(Boolean).join(" · "),
+          sc: match(title, extra), ord: Date.parse(r.createdAt || "") || 0, go: () => navTo(isPat() || canPage("requests") ? "requests" : "my-requests") };
+      }));
+    } catch (e) {}
+
+    // Avanslar
+    if (isPat() || canPage("advances")) {
+      const items = [];
+      Object.keys(DB.advances || {}).forEach(uid => {
+        const u = users().find(x => x.id === uid && x.companyId === cid);
+        if (!u) return;
+        Object.keys(DB.advances[uid] || {}).forEach(mk => (DB.advances[uid][mk] || []).forEach(a => {
+          const ek = typeof isExtraEarnEntry === "function" && isExtraEarnEntry(a);
+          const title = u.name + " · " + fmtM(a.amount);
+          const [y, m] = mk.split("-").map(Number);
+          const extra = [a.desc, ek ? "ek kazanc prim" : "avans", moneyKeys(a.amount), dateKeys(a.date), MONTHS[(m || 1) - 1], a.payMethod === "bank" ? "banka havale eft" : a.payMethod === "cash" ? "nakit" : ""].join(" ");
+          items.push({ ic: ek ? "✨" : "💸", title, s: [a.date, ek ? "Ek kazanç" : "Avans", a.desc].filter(Boolean).join(" · "), sc: match(title, extra), ord: Date.parse(a.date || "") || 0,
+            go: () => {
+              try { advViewMonth = { year: y, month: m - 1 }; } catch (e) {}
+              navTo("advances");
+              setTimeout(() => { const s = document.getElementById("adv-worker-sel"); if (s) { s.value = u.id; s.dispatchEvent(new Event("change", { bubbles: true })); } try { renderAdvancesPage(); } catch (e) {} }, 80);
+            } });
+        }));
+      });
+      push("Avans ve ek kazanç", items);
+    }
+
+    // Görevler
+    try {
+      if (DB.tasklists) {
+        const items = [];
+        Object.keys(DB.tasklists).forEach(uid => {
+          const u = userById(uid);
+          if (!u || u.companyId !== cid) return;
+          if (!isPat() && uid !== me.id) return;
+          const store = DB.tasklists[uid] || {};
+          Object.keys(store).forEach(k => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !Array.isArray(store[k])) return;
+            store[k].forEach(t => {
+              const tx = String((t && t.text) || "").trim(); if (!tx) return;
+              items.push({ ic: t.done || t.approved ? "☑️" : "📝", title: tx, s: [u.name, k, t.done || t.approved ? "Tamamlandı" : "Açık"].join(" · "),
+                sc: match(tx, u.name + " " + dateKeys(k) + " gorev is"), ord: Date.parse(k) || 0, go: () => navTo(isPat() ? "jobtasks" : "tasks") });
+            });
+          });
+        });
+        push("Görevler", items);
+      }
+    } catch (e) {}
+
+    // Belgeler
+    if (isPat() || canPage("documents")) {
+      try {
+        push("Belgeler", (getDocuments() || []).map(d => {
+          const u = userById(d.workerId);
+          const tl = (typeof DOC_TYPES !== "undefined" && DOC_TYPES[d.type]) || "";
+          return { ic: (typeof DOC_ICONS !== "undefined" && DOC_ICONS[d.type]) || "📎", title: d.name || "Belge", s: [u && u.name, tl].filter(Boolean).join(" · "),
+            sc: match(d.name || "", [u && u.name, tl, "belge dosya evrak"].join(" ")), go: () => navTo("documents") };
+        }));
+      } catch (e) {}
+    }
+
+    // Duyurular
+    try {
+      push("Duyurular", annList().map(a => ({ ic: "📣", title: a.title || "Duyuru", s: String(a.body || a.text || "").slice(0, 80),
+        sc: match(a.title || "", (a.body || a.text || "") + " duyuru"), ord: Date.parse(a.createdAt || a.ts || "") || 0, go: () => navTo("announcements") })));
+    } catch (e) {}
+
+    // Tahsilatlar
+    try {
+      if (typeof _debtsLast !== "undefined" && _debtsLast.length) {
+        push("Tahsilatlar", _debtsLast.map(d => {
+          const title = (d.customerName || "Kayıt") + " · " + (typeof debtMoney === "function" ? debtMoney(d.amount) : d.amount);
+          return { ic: d.resolved ? "✅" : "🧾", title, s: [d.workerName, d.description, d.resolved ? "Ödendi" : "Açık"].filter(Boolean).join(" · "),
+            sc: match(title, [d.workerName, d.description, d.phone, moneyKeys(d.amount), d.resolved ? "odendi kapandi" : "acik borc", "tahsilat"].join(" ")), go: () => navTo("collections") };
+        }));
+      }
+    } catch (e) {}
+
+    // Vardiya şablonları ve şubeler
+    if (isPat()) {
+      try {
+        const tpls = (getSettings().shiftTemplates || []).filter(t => t && t.name && !t.ephemeral);
+        push("Vardiya şablonları", tpls.map(t => ({ ic: "🕘", title: t.name, s: [t.startTime, t.endTime].filter(Boolean).join("–"), sc: match(t.name, (t.startTime || "") + " " + (t.endTime || "") + " vardiya sablon"), go: () => navTo("shifts") })));
+      } catch (e) {}
+      try {
+        push("Şubeler", getCompanyBranches().map(b => ({ ic: "🏢", title: b.name || "Şube", s: "Şube", sc: match(b.name || "", "sube " + (b.address || "")), go: () => gotoSettingsCard("branches-settings-card") })));
+      } catch (e) {}
+    }
+
+    // Ayarlar (kart başlıkları + içindeki etiketler)
+    try {
+      const page = document.getElementById("page-settings");
+      if (page) {
+        const items = [];
+        page.querySelectorAll(".card").forEach(c => {
+          const tEl = c.querySelector(".card-title");
+          if (!tEl) return;
+          if ((c.getAttribute("style") || "").replace(/\s/g, "").includes("display:none") && !c.dataset.lpGroup) return;
+          const title = tEl.textContent.replace(/\s+/g, " ").trim();
+          const inner = [...c.querySelectorAll("label, .field label, .set-label, .toggle-label, b, .card-sub, small")].slice(0, 40).map(x => x.textContent).join(" ").replace(/\s+/g, " ").slice(0, 600);
+          const GN = { hesap: "hesap profil", gorunum: "gorunum tema renk", bildirim: "bildirim bildirimler ses", sirket: "sirket", calisma: "vardiya izin calisma" };
+          const sc = match(title, inner + " ayar ayarlar " + (GN[c.dataset.lpGroup] || ""));
+          if (!sc) return;
+          // içte hangi etiketin eşleştiğini göster
+          let hit = "";
+          const toks = norm(qRaw).trim().split(/\s+/);
+          [...c.querySelectorAll("label, b, .set-label")].some(x => { const t = x.textContent.replace(/\s+/g, " ").trim(); if (t && toks.every(k => norm(t).includes(k))) { hit = t; return true; } return false; });
+          items.push({ ic: "⚙️", title, s: hit ? "Ayarlar · " + hit.slice(0, 70) : "Ayarlar", sc, go: () => gotoSettingsCard(c.id, title) });
+        });
+        push("Ayarlar", items);
+      }
+    } catch (e) {}
+
+    // En iyi eşleşmesi olan grup üstte (sayfalar hep önce gelsin değil)
+    groups.sort((a, b) => b.best - a.best);
+    return groups;
+  }
+
+  let ov = null;
+  function close() { if (ov) { ov.remove(); ov = null; } }
+  const HINT_P = "Personel, telefon, tutar (1500), tarih (12.12 ya da 12 aralık), görev, belge, duyuru, müşteri, ayar veya sayfa adı yazın.";
+  const HINT_W = "Sayfa, talep, görev, duyuru veya ayar arayın.";
+  const SUGG_P = ["bekleyen", "bugün", "avans", "izin", "vardiya", "tema", "şifre", "bildirim"];
+  const SUGG_W = ["vardiya", "izin", "görev", "tema", "bildirim"];
+  window.openGlobalSearch = function (initial) {
+    if (typeof currentUser === "undefined" || !currentUser || ov) return;
+    try { if (typeof closeSidebar === "function" && window.innerWidth < 900) closeSidebar(); } catch (e) {}
+    ov = document.createElement("div");
+    ov.className = "lpsr-ov";
+    const hint = isPat() ? HINT_P : HINT_W;
+    const chips = (isPat() ? SUGG_P : SUGG_W).map(c => `<button type="button" class="lpsr-chip" data-q="${esc(c)}">${esc(c)}</button>`).join("");
+    const empty = `<div class="lpsr-hint">${hint}</div><div class="lpsr-chips">${chips}</div>`;
+    ov.innerHTML = `<div class="lpsr-box" role="dialog" aria-label="Ara">
+      <div class="lpsr-in"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg>
+        <input type="search" placeholder="Her şeyde ara…" autocomplete="off" enterkeyhint="search"/><kbd>Esc</kbd></div>
+      <div class="lpsr-res">${empty}</div></div>`;
+    document.body.appendChild(ov);
+    const inp = ov.querySelector("input"), res = ov.querySelector(".lpsr-res");
+    let flat = [], sel = 0, tmr = 0, expanded = {};
+    const draw = () => {
+      const raw = inp.value.trim();
+      if (!raw) { res.innerHTML = empty; flat = []; return; }
+      let groups = [];
+      try { groups = collect(raw); } catch (e) { console.warn("[search v2]", e); }
+      flat = []; sel = 0;
+      if (!groups.length) { res.innerHTML = `<div class="lpsr-empty">“${esc(raw)}” için sonuç yok. Daha kısa ya da farklı bir kelime deneyin.</div>`; return; }
+      res.innerHTML = groups.map(g => {
+        const lim = expanded[g.title] ? 40 : 5;
+        const its = g.items.slice(0, lim).map(it => {
+          const i = flat.push(it) - 1;
+          return `<button type="button" class="lpsr-it${i === 0 ? " on" : ""}" data-i="${i}"><span class="lpsr-ic">${it.ic}</span><span style="min-width:0;flex:1;"><div class="lpsr-t">${hl(it.title, raw)}</div>${it.s ? `<div class="lpsr-s">${hl(it.s, raw)}</div>` : ""}</span></button>`;
+        }).join("");
+        const more = g.items.length > lim ? `<button type="button" class="lpsr-more" data-g="${esc(g.title)}">+${g.items.length - lim} sonuç daha</button>` : "";
+        return `<div class="lpsr-grp">${esc(g.title)} <span style="opacity:.6">${g.items.length}</span></div>` + its + more;
+      }).join("");
+    };
+    const pick = i => { const it = flat[i]; if (!it) return; close(); try { it.go(); } catch (e) { console.warn("[search]", e); } };
+    const mark = () => res.querySelectorAll(".lpsr-it").forEach(b => { const on = Number(b.dataset.i) === sel; b.classList.toggle("on", on); if (on) b.scrollIntoView({ block: "nearest" }); });
+    inp.addEventListener("input", () => { expanded = {}; clearTimeout(tmr); tmr = setTimeout(draw, 90); });
+    inp.addEventListener("keydown", e => {
+      if (e.key === "ArrowDown") { e.preventDefault(); if (flat.length) { sel = (sel + 1) % flat.length; mark(); } }
+      else if (e.key === "ArrowUp") { e.preventDefault(); if (flat.length) { sel = (sel - 1 + flat.length) % flat.length; mark(); } }
+      else if (e.key === "Enter") { e.preventDefault(); pick(sel); }
+      else if (e.key === "Escape") { e.preventDefault(); close(); }
+    });
+    res.addEventListener("click", e => {
+      const ch = e.target.closest(".lpsr-chip"); if (ch) { inp.value = ch.dataset.q; draw(); inp.focus(); return; }
+      const mo = e.target.closest(".lpsr-more"); if (mo) { expanded[mo.dataset.g] = true; draw(); return; }
+      const b = e.target.closest(".lpsr-it"); if (b) pick(Number(b.dataset.i));
+    });
+    ov.addEventListener("click", e => { if (e.target === ov) close(); });
+    if (typeof initial === "string" && initial) { inp.value = initial; draw(); }
+    try { inp.focus(); } catch (e) {}
+    setTimeout(() => inp.focus(), 30);
+  };
+
+  // Sol panele arama düğmesi
+  function ensureSideSearch() {
+    const nav = document.getElementById("nav-sidebar");
+    if (!nav) return;
+    const items = nav.querySelector(".nav-items");
+    if (!items) return;
+    let b = document.getElementById("lpsr-side");
+    if (!b) {
+      b = document.createElement("button");
+      b.type = "button"; b.id = "lpsr-side"; b.className = "lpsr-side";
+      b.setAttribute("aria-label", "Ara");
+      b.title = "Ara (Ctrl+K)";
+      b.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/></svg><span>Ara…</span><kbd>Ctrl K</kbd>`;
+      b.addEventListener("click", () => window.openGlobalSearch());
+      items.parentNode.insertBefore(b, items);
+    }
+    const show = typeof currentUser !== "undefined" && currentUser && currentUser.role !== "platformAdmin";
+    b.style.display = show ? "" : "none";
+  }
+  if (typeof window.navTo === "function") {
+    const _nav = window.navTo;
+    window.navTo = function () { const r = _nav.apply(this, arguments); try { ensureSideSearch(); } catch (e) {} return r; };
+  }
+  try { ensureSideSearch(); } catch (e) {}
+  document.addEventListener("DOMContentLoaded", () => { try { ensureSideSearch(); } catch (e) {} });
+})();
+</script>
+<!-- /LP_SEARCH_V2 -->

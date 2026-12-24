@@ -1,0 +1,52 @@
+<!-- LP_EDGE_V1: kenardan kenara (Android: durum + gezinme çubuğunun arkasına çizim), sol panel aktif satır sol boşluğu, Çayır teması -->
+<style id="lp-edge-css">
+  /* Sol panel: temalı (dolu) aktif satırda 3px'lik koyu sol çizgi boşluk gibi görünüyordu → kaldır, vurgu kenara kadar */
+  html body #app-screen#app-screen.dash-theme-app-wide #nav-sidebar .nav-item.active,
+  html body #app-screen#app-screen.dash-theme-app-wide #nav-sidebar .nav-item.active:hover { box-shadow: none !important; animation: none !important; }
+  html body #app-screen#app-screen #nav-sidebar .nav-item { margin-left: 0 !important; }
+  /* Kenardan kenara: üst çubuk durum çubuğunun altına uzansın, alt boşluk gezinme çubuğu kadar */
+  html.lp-e2e, html.lp-e2e body { background: var(--bg); }
+  html.lp-e2e #app-screen .main-content, html.lp-e2e #app-screen .page.active { scroll-padding-top: var(--lp-sa-top, 0px); }
+</style>
+<script>
+(function () {
+  "use strict";
+  const root = document.documentElement;
+  function setInsets(str) {
+    try {
+      const a = String(str || "").split(",").map(n => Math.max(0, parseInt(n, 10) || 0));
+      if (a.length < 4) return;
+      root.style.setProperty("--lp-sa-top", a[0] + "px");
+      root.style.setProperty("--lp-sa-right", a[1] + "px");
+      root.style.setProperty("--lp-sa-bottom", a[2] + "px");
+      root.style.setProperty("--lp-sa-left", a[3] + "px");
+      root.classList.add("lp-e2e");
+      root.classList.toggle("lp-ime", a[4] === 1);
+    } catch (e) {}
+  }
+  window.lpSetNativeInsets = setInsets;
+  const native = !!(window.AndroidInsets && typeof AndroidInsets.get === "function");
+  if (native) {
+    try { setInsets(AndroidInsets.get()); } catch (e) {}
+    [200, 1000, 3000].forEach(t => setTimeout(() => { try { setInsets(AndroidInsets.get()); } catch (e) {} }, t));
+  }
+  // Durum/gezinme çubuğu simgeleri: tema yazısı koyuysa koyu simge
+  function lum(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim()); if (!m) return 1;
+    const n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  }
+  function syncBarIcons() {
+    try {
+      if (!native || !window.AndroidNotifyWatch || !AndroidNotifyWatch.setTheme) return;
+      const c = (typeof currentThemeChrome === "function") ? currentThemeChrome() : null; if (!c) return;
+      AndroidNotifyWatch.setTheme(c.bg, c.bg2, c.text, c.accent, lum(c.text) < 0.5);
+    } catch (e) {}
+  }
+  ["syncAppThemeToNative", "applyOwnerDashTheme"].forEach(fn => {
+    const o = window[fn]; if (typeof o !== "function") return;
+    window[fn] = function () { const r = o.apply(this, arguments); setTimeout(syncBarIcons, 0); return r; };
+  });
+  if (native) [300, 1500].forEach(t => setTimeout(syncBarIcons, t));
+})();
+</script>
+<!-- /LP_EDGE_V1 -->

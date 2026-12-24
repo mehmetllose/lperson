@@ -55,7 +55,7 @@ public final class AppIconBridge {
     }
 
     @JavascriptInterface
-    public int apiVersion() { return 2; }
+    public int apiVersion() { return 3; } // 3 = 1.1.85: neon/sunset/line/gold/retro yeni resimlerle (Okyanus/Kış/Kağıt/Orman/Gece)
 
     @JavascriptInterface
     public String getIcon() {

@@ -1,0 +1,247 @@
+<!-- LP_FX2_V1: QR kart çevirme, kayan rakamlar, internet yok ekranı -->
+<style>
+/* ── QR kart çevirme ── */
+.qr-success-card{position:relative;transform-style:preserve-3d;will-change:transform}
+.lpflip-front{position:absolute;inset:-1px;border-radius:inherit;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  background:linear-gradient(165deg,#1e1e1e 0%,#141414 100%);border:1px solid var(--fc,#4ade80);color:#fff}
+.lpflip-front .q{position:relative;width:88px;height:88px;border-radius:18px;display:grid;place-items:center;color:var(--fc,#4ade80);
+  background:color-mix(in srgb,var(--fc,#4ade80) 12%,transparent)}
+.lpflip-front .q::after{content:"";position:absolute;left:10px;right:10px;height:2px;top:14px;border-radius:2px;background:var(--fc,#4ade80);
+  box-shadow:0 0 12px var(--fc,#4ade80);animation:lpflipScan .5s ease-in-out infinite alternate}
+.lpflip-front b{font-family:var(--font-display);font-size:22px;letter-spacing:.04em}
+.lpflip-front span{font-size:12px;color:var(--text3);letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+@keyframes lpflipScan{from{top:14px}to{top:72px}}
+
+/* ── Kayan rakamlar ── */
+.lpod{display:inline-block !important;height:1.2em !important;line-height:1.2em !important;overflow:hidden !important;vertical-align:top !important;position:relative !important}
+.lpod-s{display:flex !important;flex-direction:column !important;will-change:transform;position:static !important}
+.lpod-d{font-style:normal;height:1.2em !important;line-height:1.2em !important;display:block !important;text-align:center;position:static !important;font-size:inherit !important}
+.lpod-wrap{font-variant-numeric:tabular-nums;white-space:nowrap;display:inline-flex !important;align-items:flex-start;line-height:1.2em !important;vertical-align:middle}
+.lpod-c{display:inline-block !important;height:1.2em !important;line-height:1.2em !important;white-space:pre}
+
+/* ── İnternet yok ── */
+.lpnet{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);transform:translate(-50%,140%);z-index:240000;
+  width:min(360px,calc(100vw - 24px));background:var(--bg2,#181818);border:1px solid var(--border,#333);border-radius:18px;
+  box-shadow:0 18px 50px rgba(0,0,0,.5);padding:18px 18px 16px;text-align:center;transition:transform .35s cubic-bezier(.2,.9,.25,1.1)}
+.lpnet.show{transform:translate(-50%,0)}
+.lpnet.mini{width:auto;padding:8px 14px;border-radius:99px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);cursor:pointer}
+.lpnet.mini .lpnet-full{display:none}
+.lpnet:not(.mini) .lpnet-pill{display:none}
+.lpnet-pill{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--text2)}
+.lpnet-pill i{width:8px;height:8px;border-radius:50%;background:var(--red,#f87171);box-shadow:0 0 0 0 rgba(248,113,113,.6);animation:lpnetDot 1.6s infinite}
+.lpnet-x{position:absolute;top:8px;right:10px;background:none;border:0;color:var(--text3);font-size:20px;cursor:pointer;line-height:1;padding:4px}
+.lpnet svg{display:block;margin:0 auto 8px}
+.lpnet-t{font-family:var(--font-display);font-size:19px;font-weight:800;color:var(--text)}
+.lpnet-s{font-size:12px;color:var(--text3);margin-top:5px;line-height:1.5}
+.lpnet-b{margin-top:14px;min-width:150px}
+.lpnet-b.busy{opacity:.7;pointer-events:none}
+.lpnet .cloud{animation:lpnetFloat 3s ease-in-out infinite}
+.lpnet .slash{stroke-dasharray:60;stroke-dashoffset:60;animation:lpnetSlash .6s .3s ease-out forwards}
+.lpnet .drop{animation:lpnetDrop 1.6s ease-in infinite;opacity:0}
+.lpnet .drop.d2{animation-delay:.5s}.lpnet .drop.d3{animation-delay:1s}
+.lpnet.ok .lpnet-t{color:var(--green,#4ade80)}
+.lpnet.ok .lpnet-s,.lpnet.ok .lpnet-b{display:none}
+html[data-anim="off"] .lpnet .cloud,html[data-anim="off"] .lpnet .drop{animation:none}
+html[data-anim="off"] .lpnet .slash{stroke-dashoffset:0;animation:none}
+@keyframes lpnetFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes lpnetSlash{to{stroke-dashoffset:0}}
+@keyframes lpnetDrop{0%{opacity:0;transform:translateY(0)}20%{opacity:.8}100%{opacity:0;transform:translateY(16px)}}
+@keyframes lpnetDot{70%{box-shadow:0 0 0 8px rgba(248,113,113,0)}100%{box-shadow:0 0 0 0 rgba(248,113,113,0)}}
+</style>
+<script>
+(function () {
+  "use strict";
+  if (window.__lpFx2V1) return;
+  window.__lpFx2V1 = true;
+  const anim = () => document.documentElement.getAttribute("data-anim") || "on";
+  const reduced = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
+
+  /* ═══ 1) QR okutunca kart çevirme ═══ */
+  if (typeof window.showQrSuccessOverlay === "function") {
+    const _orig = window.showQrSuccessOverlay;
+    window.showQrSuccessOverlay = function (kind) {
+      const r = _orig.apply(this, arguments);
+      try {
+        const card = document.getElementById("qr-success-card-inner");
+        const ov = document.getElementById("qr-scan-success-overlay");
+        if (!card || !ov || !ov.classList.contains("show") || anim() === "off" || reduced() || !card.animate) return r;
+        card.querySelectorAll(".lpflip-front").forEach(x => x.remove());
+        const col = kind === "out" ? "#f87171" : "#4ade80";
+        const f = document.createElement("div");
+        f.className = "lpflip-front";
+        f.style.setProperty("--fc", col);
+        f.innerHTML = `<div class="q"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg></div>
+          <b>QR okundu</b><span>${kind === "out" ? "Çıkış" : "Giriş"} kaydediliyor</span>`;
+        card.appendChild(f);
+        const hold = anim() === "lite" ? 220 : 420;
+        const persp = "perspective(900px) ";
+        setTimeout(() => {
+          const a1 = card.animate([{ transform: persp + "rotateY(0deg)" }, { transform: persp + "rotateY(90deg)" }], { duration: 230, easing: "cubic-bezier(.5,0,.9,.4)", fill: "forwards" });
+          a1.onfinish = () => {
+            f.remove();
+            const a2 = card.animate([{ transform: persp + "rotateY(-90deg)" }, { transform: persp + "rotateY(8deg)", offset: .75 }, { transform: persp + "rotateY(0deg)" }],
+              { duration: 420, easing: "cubic-bezier(.2,.8,.3,1)", fill: "forwards" });
+            a2.onfinish = () => { try { a1.cancel(); a2.cancel(); } catch (e) {} };
+          };
+        }, hold);
+        // Kart kapanınca yarım kalan ön yüz kalmasın
+        setTimeout(() => { try { f.remove(); } catch (e) {} }, 2600);
+      } catch (e) {}
+      return r;
+    };
+  }
+
+  /* ═══ 2) Sayılarda kayan rakamlar ═══
+     İlk gösterimde eski "sayarak artma" çalışır; değer değişince değişen rakamlar yukarı/aşağı kayar. */
+  const prevText = new Map();
+  function keyOf(el, i) { return (typeof currentPage !== "undefined" ? currentPage : "") + "|" + ((el.closest("[id]") || {}).id || "") + "|" + i; }
+  function numOf(s) { const m = String(s).replace(/\./g, "").replace(",", ".").match(/-?\d+(?:\.\d+)?/); return m ? parseFloat(m[0]) : NaN; }
+  const skel = s => String(s).replace(/\d/g, "#");
+  function roll(el, from, to) {
+    if (from.length !== to.length || skel(from) !== skel(to)) return false;
+    const up = !(numOf(to) < numOf(from));
+    const pad = Math.max(from.length, to.length);
+    const F = from.padStart(pad, " "), T = to.padStart(pad, " ");
+    let html = "", cols = [];
+    for (let i = 0; i < pad; i++) {
+      const a = F[i], b = T[i];
+      if (/\d/.test(b) && a !== b) {
+        const s = /\d/.test(a) ? Number(a) : 0, e = Number(b);
+        // Yönüne göre şerit: artışta yukarı kayar
+        const seq = [];
+        if (up) { let d = s; seq.push(d); while (d !== e) { d = (d + 1) % 10; seq.push(d); } }
+        else { let d = s; seq.push(d); while (d !== e) { d = (d + 9) % 10; seq.push(d); } }
+        cols.push(seq.length - 1);
+        html += `<span class="lpod"><span class="lpod-s" data-n="${seq.length - 1}">${seq.map(d => `<span class="lpod-d">${d}</span>`).join("")}</span></span>`;
+      } else if (b === " ") {
+        continue;
+      } else {
+        html += `<span class="lpod-c">${b.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}</span>`;
+      }
+    }
+    if (!cols.length) { el.textContent = to; return true; }
+    el.__lpCu = 1;
+    el.innerHTML = `<span class="lpod-wrap">${html}</span>`;
+    const strips = [...el.querySelectorAll(".lpod-s")];
+    const last = strips.length - 1;
+    strips.forEach((s, k) => {
+      const n = Number(s.dataset.n);
+      const delay = (last - k) * 45;
+      try {
+        s.animate([{ transform: "translateY(0)" }, { transform: `translateY(-${n * 1.2}em)` }],
+          { duration: 520 + Math.min(n, 9) * 30, delay, easing: "cubic-bezier(.2,.75,.25,1.05)", fill: "forwards" });
+      } catch (e) { s.style.transform = `translateY(-${n * 1.2}em)`; }
+    });
+    setTimeout(() => {
+      if (el.querySelector(".lpod-wrap")) el.textContent = to;
+      el.__lpCu = 0;
+      try { lpFitOne(el); } catch (e) {}
+    }, 520 + 9 * 30 + last * 45 + 80);
+    return true;
+  }
+  if (typeof window.lpCountUpRich === "function") {
+    const _origCount = window.lpCountUpRich;
+    window.lpCountUpRich = function (root) {
+      try {
+        if (anim() === "on" && !reduced()) {
+          const els = (root || document).querySelectorAll(".page.active :is(#month-stats .stat-value, .stat-card .stat-value, .stat-value)");
+          els.forEach((el, i) => {
+            if (el.__lpCu || el.children.length) return;
+            const txt = el.textContent || "";
+            const k = keyOf(el, i);
+            const old = prevText.get(k);
+            prevText.set(k, txt);
+            if (old != null && old !== txt && /\d/.test(txt) && /\d/.test(old)) {
+              if (roll(el, old, txt)) {
+                // Eski fonksiyon bu metni "görülmüş" saysın, sayarak artmayı tekrar yapmasın
+                try { if (typeof _lpRichSeen !== "undefined") _lpRichSeen.set((currentPage || "") + "|" + ((el.closest("[id]") || {}).id || "") + "|" + i, txt); } catch (e) {}
+              }
+            }
+          });
+        }
+      } catch (e) {}
+      return _origCount.apply(this, arguments);
+    };
+  }
+  window.lpRollNumber = roll;
+
+  /* ═══ 3) İnternet yok ekranı ═══ */
+  let box = null, hideT = 0;
+  function build() {
+    if (box) return box;
+    box = document.createElement("div");
+    box.className = "lpnet";
+    box.setAttribute("role", "alert");
+    box.innerHTML = `<div class="lpnet-full">
+        <button type="button" class="lpnet-x" aria-label="Küçült">×</button>
+        <svg width="96" height="70" viewBox="0 0 96 70" fill="none">
+          <g class="cloud"><path d="M28 50h42a14 14 0 0 0 1-28 20 20 0 0 0-38-4 13 13 0 0 0-5 32z" fill="rgba(148,163,184,.14)" stroke="rgba(148,163,184,.7)" stroke-width="2.5" stroke-linejoin="round"/></g>
+          <line class="slash" x1="30" y1="12" x2="70" y2="54" stroke="#f87171" stroke-width="3.5" stroke-linecap="round"/>
+          <circle class="drop" cx="38" cy="56" r="2" fill="rgba(148,163,184,.8)"/><circle class="drop d2" cx="50" cy="58" r="2" fill="rgba(148,163,184,.8)"/><circle class="drop d3" cx="62" cy="56" r="2" fill="rgba(148,163,184,.8)"/>
+        </svg>
+        <div class="lpnet-t">İnternet bağlantısı yok</div>
+        <div class="lpnet-s">Uygulamayı kullanmaya devam edebilirsin. QR okutmaları bu cihazda tutulur, bağlantı gelince gönderilir.</div>
+        <button type="button" class="btn btn-primary btn-sm lpnet-b">Tekrar dene</button>
+      </div>
+      <div class="lpnet-pill"><i></i>Çevrimdışı · dokun</div>`;
+    document.body.appendChild(box);
+    box.querySelector(".lpnet-x").addEventListener("click", e => { e.stopPropagation(); box.classList.add("mini"); });
+    box.addEventListener("click", () => { if (box.classList.contains("mini")) box.classList.remove("mini"); });
+    box.querySelector(".lpnet-b").addEventListener("click", e => { e.stopPropagation(); retry(); });
+    return box;
+  }
+  function showNet() {
+    if (!(typeof currentUser !== "undefined" && currentUser)) return; // giriş ekranında kendi uyarısı var
+    clearTimeout(hideT);
+    const b = build();
+    b.classList.remove("ok");
+    b.querySelector(".lpnet-t").textContent = "İnternet bağlantısı yok";
+    requestAnimationFrame(() => b.classList.add("show"));
+  }
+  function hideNet(okMsg) {
+    if (!box || !box.classList.contains("show")) return;
+    if (okMsg) {
+      box.classList.remove("mini");
+      box.classList.add("ok");
+      box.querySelector(".lpnet-t").textContent = okMsg;
+      hideT = setTimeout(() => box && box.classList.remove("show"), 1400);
+    } else box.classList.remove("show");
+  }
+  async function reachable() {
+    if (navigator.onLine === false) return false;
+    try {
+      const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const t = setTimeout(() => { try { ctl && ctl.abort(); } catch (e) {} }, 5000);
+      // Barındırmadaki küçük dosya: Firestore okuması harcamaz
+      await fetch("/version.json?net=" + Date.now(), { cache: "no-store", signal: ctl ? ctl.signal : undefined });
+      clearTimeout(t);
+      return true;
+    } catch (e) { return false; }
+  }
+  async function retry() {
+    const btn = box && box.querySelector(".lpnet-b");
+    if (btn) { btn.classList.add("busy"); btn.textContent = "Kontrol ediliyor…"; }
+    const ok = await reachable();
+    if (btn) { btn.classList.remove("busy"); btn.textContent = "Tekrar dene"; }
+    if (ok) {
+      hideNet("Bağlantı geri geldi ✓");
+      try { if (typeof scheduleFirestoreLiveRecovery === "function" && !(typeof lpLiveSyncActive === "function" && lpLiveSyncActive())) scheduleFirestoreLiveRecovery({ code: "unavailable", message: "Tekrar dene" }); } catch (e) {}
+      try { if (typeof lpFlushOfflineScans === "function") void lpFlushOfflineScans(); } catch (e) {}
+    } else {
+      try { box.animate([{ transform: "translate(-50%,0)" }, { transform: "translate(calc(-50% - 8px),0)" }, { transform: "translate(calc(-50% + 8px),0)" }, { transform: "translate(-50%,0)" }], { duration: 300 }); } catch (e) {}
+      showToast("Hâlâ bağlantı yok", "warn");
+    }
+  }
+  window.addEventListener("offline", () => setTimeout(() => { if (navigator.onLine === false) showNet(); }, 1200));
+  window.addEventListener("online", () => hideNet("Bağlantı geri geldi ✓"));
+  // Uygulama çevrimdışı açıldıysa
+  let bootTries = 0;
+  (function bootCheck() {
+    if (navigator.onLine !== false) return;
+    if (typeof currentUser !== "undefined" && currentUser) { showNet(); return; }
+    if (++bootTries < 20) setTimeout(bootCheck, 1500);
+  })();
+  window.lpShowOfflineCard = showNet;
+})();
+</script>
+<!-- /LP_FX2_V1 -->

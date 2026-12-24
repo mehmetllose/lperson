@@ -1,0 +1,356 @@
+<!-- LP_UI_TIDY_V1: düzenli formlar, şık onay penceresi, tahsilat silme, gruplu ayarlar, sade ana ekran -->
+<style id="lp-ui-tidy-v1">
+  /* ── Ortak form alanları (eski "input" sınıfı da aynı görünür) ── */
+  .input {
+    display: block; width: 100%; box-sizing: border-box;
+    background: var(--bg3); border: 1.5px solid var(--border); border-radius: 10px;
+    color: var(--text); padding: 10px 13px; font-size: 14px; line-height: 1.35;
+    font-family: var(--font-body); outline: none; transition: border-color .18s, box-shadow .18s;
+    -webkit-appearance: none; appearance: none;
+  }
+  .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+  select.input, .lp-form select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 12px center; padding-right: 34px;
+    -webkit-appearance: none; appearance: none;
+  }
+  .modal textarea, .lp-form textarea, #page-debt-record textarea { font-family: var(--font-body) !important; }
+  .modal input[type=number]::-webkit-inner-spin-button, .modal input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+  /* İki sütunlu, hizalı form ızgarası */
+  .lp-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+  .lp-form .field { margin: 0; min-width: 0; }
+  .lp-form .field.span-2 { grid-column: 1 / -1; }
+  .lp-form .field label {
+    font-size: 11px; font-weight: 700; letter-spacing: .6px; color: var(--text3);
+    text-transform: uppercase; margin-bottom: 6px;
+  }
+  .lp-form .field input, .lp-form .field select, .lp-form .field textarea {
+    height: 44px; border-width: 1.5px; border-radius: 10px; font-size: 15px;
+  }
+  .lp-form .field input:focus, .lp-form .field select:focus, .lp-form .field textarea:focus { border-color: var(--accent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent) !important; outline: none !important; }
+  .lp-form .field textarea { height: auto; min-height: 84px; resize: vertical; }
+  .lp-affix { position: relative; }
+  .lp-affix > span {
+    position: absolute; right: 13px; top: 50%; transform: translateY(-50%);
+    color: var(--text3); font-weight: 700; font-size: 14px; pointer-events: none;
+  }
+  .lp-affix > input { padding-right: 32px !important; }
+  .lp-form-note { grid-column: 1 / -1; font-size: 11px; color: var(--text3); line-height: 1.5; margin-top: -4px; }
+  @media (max-width: 340px) { .lp-form { grid-template-columns: 1fr; } }
+
+  /* Modal alt düğmeleri: tek düğme tam genişlik, üç düğme eşit */
+  .modal-footer > :only-child { grid-column: 1 / -1; }
+  .modal-footer.lp-footer-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .modal-footer .btn { min-height: 44px; }
+
+  /* ── Onay penceresi (tarayıcının "OK" kutusu yerine) ── */
+  .lpc-ov {
+    position: fixed; inset: 0; z-index: 2600; display: flex; align-items: center; justify-content: center;
+    padding: 20px; background: rgba(0, 0, 0, .62); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+    animation: lpcFade .16s ease;
+  }
+  .lpc-box {
+    width: 100%; max-width: 360px; background: var(--bg2); border: 1px solid var(--border2);
+    border-radius: 18px; padding: 22px 20px 18px; text-align: center;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .6); animation: lpcPop .2s cubic-bezier(.2, .9, .3, 1.2);
+  }
+  .lpc-ic {
+    width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent);
+  }
+  .lpc-box.danger .lpc-ic { background: rgba(239, 68, 68, .13); color: #ef4444; }
+  .lpc-title { font-family: var(--font-display); font-size: 17px; font-weight: 800; color: var(--text); margin-bottom: 6px; }
+  .lpc-msg { font-size: 13px; color: var(--text2); line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+  .lpc-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+  .lpc-btns .btn { min-height: 44px; width: 100%; }
+  .lpc-box.danger .lpc-ok { background: #ef4444; color: #fff; border: none; box-shadow: 0 8px 18px rgba(239, 68, 68, .25); }
+  .lpc-box.danger .lpc-ok:hover { filter: brightness(1.08); }
+  @keyframes lpcFade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes lpcPop { from { opacity: 0; transform: scale(.94) translateY(6px); } to { opacity: 1; transform: none; } }
+  html[data-anim="off"] .lpc-ov, html[data-anim="off"] .lpc-box { animation: none; }
+
+  /* ── Tahsilat kartı düğmeleri ── */
+  .lp-debt-actions { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  .lp-debt-actions .btn { min-height: 34px; padding: 7px 12px; font-size: 11.5px; border-radius: 9px; }
+  .lp-debt-actions .lp-debt-del { margin-left: auto; width: 34px; padding: 0; }
+
+  /* ── Ayarlar: üstte gruplu sekmeler ── */
+  .lp-set-tabs {
+    position: sticky; top: 0; z-index: 30; display: flex; flex-shrink: 0; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none;
+    margin: -4px 0 12px; padding: 6px; border-radius: 16px; background: color-mix(in srgb, var(--bg2) 85%, transparent); border: 1px solid var(--border);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  .lp-set-tabs::-webkit-scrollbar { display: none; }
+  .lp-set-tab {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px;
+    border-radius: 999px; border: 1px solid var(--border); background: var(--bg2); color: var(--text2);
+    font-family: var(--font-display); font-weight: 800; font-size: 12.5px; letter-spacing: .3px; cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .lp-set-tab svg { width: 14px; height: 14px; }
+  .lp-set-tab.on { background: var(--accent); border-color: var(--accent); color: #141414; }
+  .lp-set-tab .n { font-size: 10px; opacity: .7; font-weight: 700; }
+  #page-settings .lp-sg-off { display: none !important; }
+  .lp-set-head { flex-shrink: 0; margin: 0 2px 12px; font-size: 12px; color: var(--text3); line-height: 1.5; }
+
+  /* ── Ana ekran (telefon): kartlar tam genişlik, özet tek satır ── */
+  @media (max-width: 560px) {
+    .pdb-widget-grid .pdb-w-cell { grid-column: 1 / -1 !important; }
+    .pdb-stat-row { flex-wrap: nowrap !important; gap: 8px !important; }
+    .pdb-stat-row > div { flex: 1 1 0 !important; padding: 10px 8px !important; text-align: center; }
+    .pdb-stat-row > div > div:first-child { font-size: 9px !important; letter-spacing: .4px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pdb-stat-row > div .stat-value-wrap { font-size: clamp(16px, 5vw, 20px) !important; }
+    .pdb-metric-grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    .pdb-metric-grid4 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  }
+</style>
+<script>
+(function () {
+  if (window.__lpUiTidyV1) return; window.__lpUiTidyV1 = true;
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const ICON_TRASH = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+  const ICON_Q = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+
+  /** Şık onay penceresi. await lpConfirm("Silinsin mi?", { danger: true }) → true / false */
+  window.lpConfirm = function (message, opts) {
+    opts = opts || {};
+    const msg = String(message == null ? "" : message);
+    const danger = opts.danger != null ? !!opts.danger : /sil|kaldır|kalıcı|geri alınamaz|iptal edil|reddedil/i.test(msg);
+    const title = opts.title || (danger ? "Emin misiniz?" : "Onaylıyor musunuz?");
+    const okText = opts.okText || (danger ? (/sil/i.test(msg) ? "Sil" : "Evet") : "Evet");
+    const cancelText = opts.cancelText || "Vazgeç";
+    return new Promise(resolve => {
+      const ov = document.createElement("div");
+      ov.className = "lpc-ov";
+      ov.innerHTML = `<div class="lpc-box${danger ? " danger" : ""}" role="alertdialog" aria-modal="true">
+        <div class="lpc-ic">${danger ? ICON_TRASH : ICON_Q}</div>
+        <div class="lpc-title">${esc(title)}</div>
+        <div class="lpc-msg">${esc(msg)}</div>
+        <div class="lpc-btns">
+          <button type="button" class="btn btn-secondary lpc-no">${esc(cancelText)}</button>
+          <button type="button" class="btn btn-primary lpc-ok">${esc(okText)}</button>
+        </div></div>`;
+      let done = false;
+      const finish = v => {
+        if (done) return; done = true;
+        document.removeEventListener("keydown", onKey, true);
+        ov.remove(); resolve(v);
+      };
+      const onKey = e => {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+        else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); finish(true); }
+      };
+      ov.addEventListener("click", e => { if (e.target === ov) finish(false); });
+      ov.querySelector(".lpc-no").onclick = () => finish(false);
+      ov.querySelector(".lpc-ok").onclick = () => finish(true);
+      document.addEventListener("keydown", onKey, true);
+      document.body.appendChild(ov);
+      setTimeout(() => { try { ov.querySelector(danger ? ".lpc-no" : ".lpc-ok").focus(); } catch (e) {} }, 30);
+    });
+  };
+
+  /* ───────── Tahsilatlar ───────── */
+  if (typeof debtCardHtml === "function") {
+    window.debtCardHtml = function (d) {
+      const isResolved = !!d.resolved;
+      const canEdit = debtCanEdit(d);
+      const created = debtTime(d) ? new Date(debtTime(d)).toLocaleDateString("tr-TR") : "";
+      const resolvedInfo = isResolved && d.resolvedByName ? ` · ${debtStr(d.resolvedByName)}` : "";
+      const id = debtStr(d.id);
+      return `
+        <div class="card" style="padding:14px;margin-bottom:10px;${isResolved ? "opacity:0.6;" : ""}">
+          <div style="display:flex;justify-content:space-between;align-items:start;gap:12px;">
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:14px;font-weight:700;color:var(--text);">${debtStr(d.customerName)}</span>
+                ${isResolved ? `<span style="font-size:10px;background:#22c55e22;color:#22c55e;padding:2px 8px;border-radius:99px;font-weight:700;">✓ Alındı${resolvedInfo}</span>` : ""}
+              </div>
+              <div style="font-size:11px;color:var(--text3);margin-top:3px;">
+                ${created} · <span style="color:var(--accent);">${debtStr(d.workerName)}</span>
+              </div>
+            </div>
+            <div style="text-align:right;flex-shrink:0;">
+              <div style="font-size:18px;font-weight:800;color:${DEBT_TYPE_COLORS[d.type] || "#6b7280"};">${debtMoney(d.amount)}</div>
+              <div style="font-size:10px;color:var(--text3);margin-top:3px;">${debtStr(DEBT_TYPE_LABELS[d.type] || d.type)}</div>
+            </div>
+          </div>
+          ${d.description ? `<div style="font-size:12px;color:var(--text2);margin-top:10px;padding:9px 11px;background:var(--bg3);border-radius:9px;line-height:1.45;">${debtStr(d.description)}</div>` : ""}
+          ${canEdit ? `<div class="lp-debt-actions">
+            ${!isResolved
+              ? `<button type="button" class="btn btn-sm" style="background:#22c55e22;color:#22c55e;border:1px solid #22c55e44;" onclick="markDebtResolved('${id}')">✓ Alındı</button>`
+              : `<button type="button" class="btn btn-sm" style="background:#f59e0b22;color:#f59e0b;border:1px solid #f59e0b44;" onclick="markDebtUnresolved('${id}')">↩ Geri Al</button>`}
+            <button type="button" class="btn btn-secondary btn-sm" onclick="editDebtRecord('${id}')">Düzenle</button>
+            <button type="button" class="btn btn-danger btn-sm lp-debt-del" title="Sil" aria-label="Sil" onclick="deleteDebtRecord('${id}')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+          </div>` : ""}
+        </div>`;
+    };
+  }
+
+  if (typeof openEditDebtModal === "function") {
+    window.openEditDebtModal = function (debt) {
+      if (!debtCanEdit(debt)) { showToast("Bu kaydı düzenleme yetkiniz yok", "warn"); return; }
+      const idAttr = debtStr(debt.id);
+      const typeOpts = Object.entries(DEBT_TYPE_LABELS)
+        .map(([k, v]) => `<option value="${debtStr(k)}" ${debt.type === k ? "selected" : ""}>${debtStr(v)}</option>`).join("");
+      document.getElementById("modal-container").innerHTML = `
+        <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+          <div class="modal">
+            <div class="modal-header">
+              <span class="modal-title">Tahsilat Düzenle</span>
+              <button class="modal-close" onclick="closeModal()" aria-label="Kapat">×</button>
+            </div>
+            <div class="modal-body">
+              <div class="lp-form">
+                <div class="field span-2">
+                  <label for="edit-debt-customer">Müşteri adı</label>
+                  <input id="edit-debt-customer" type="text" value="${debtStr(debt.customerName)}" placeholder="Müşteri adı soyadı" autocomplete="off">
+                </div>
+                <div class="field">
+                  <label for="edit-debt-amount">Tutar</label>
+                  <div class="lp-affix">
+                    <input id="edit-debt-amount" type="number" inputmode="decimal" step="0.01" min="0" value="${debtNum(debt.amount)}">
+                    <span>₺</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="edit-debt-type">Tür</label>
+                  <select id="edit-debt-type">${typeOpts}</select>
+                </div>
+                <div class="field span-2">
+                  <label for="edit-debt-desc">Açıklama</label>
+                  <textarea id="edit-debt-desc" rows="3" placeholder="İsteğe bağlı not">${debtStr(debt.description)}</textarea>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer lp-footer-3">
+              <button class="btn btn-danger" onclick="deleteDebtRecord('${idAttr}')">Sil</button>
+              <button class="btn btn-secondary" onclick="closeModal()">İptal</button>
+              <button class="btn btn-primary" onclick="saveEditedDebt('${idAttr}')">Kaydet</button>
+            </div>
+          </div>
+        </div>`;
+      window._modalSaveFn = () => saveEditedDebt(debt.id);
+      setTimeout(() => { try { document.getElementById("edit-debt-customer").focus(); } catch (e) {} }, 60);
+    };
+  }
+
+  window.deleteDebtRecord = async function (debtId) {
+    try {
+      const d = (typeof _debtsLast !== "undefined" ? _debtsLast : []).find(x => x.id === debtId);
+      if (d && !debtCanEdit(d)) { showToast("Bu kaydı silme yetkiniz yok", "warn"); return false; }
+      const who = d ? `${d.customerName || "Kayıt"} · ${debtMoney(d.amount)}` : "Bu kayıt";
+      const ok = await window.lpConfirm(`${who}\nTahsilat kaydı kalıcı olarak silinecek.`, { title: "Tahsilat silinsin mi?", okText: "Sil", danger: true });
+      if (!ok) return false;
+      if (window.LP_DEMO_MODE) {
+        const list = JSON.parse(localStorage.getItem("lp_demo_debts") || "[]").filter(x => x.id !== debtId);
+        localStorage.setItem("lp_demo_debts", JSON.stringify(list));
+      } else if (!(_fbReady && _firestore)) {
+        showToast("Sunucuya bağlanılamadı, kayıt silinmedi.", "err");
+        return false;
+      } else {
+        await _firestore.collection("debts").doc(debtId).delete();
+      }
+      debtPatchLocal(debtId, null, true);
+      try { if (document.querySelector("#modal-container .modal-overlay")) closeModal(); } catch (e) {}
+      showToast("Tahsilat kaydı silindi");
+      rerenderDebtViews();
+      return true;
+    } catch (e) {
+      showToast("Silinemedi: " + (e && e.message ? e.message : e), "warn");
+      return false;
+    }
+  };
+
+  /* ───────── Ayarlar: sekmeli gruplar ───────── */
+  const SG_KEY = "lp_settings_group_v1";
+  const SVG = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  const GROUPS = [
+    { id: "hesap", name: "Hesabım", icon: SVG('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
+      hint: "Profil, şifre ve uygulama sürümü." },
+    { id: "gorunum", name: "Görünüm", icon: SVG('<circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2"/>'),
+      hint: "Tema, renkler, yazı tipi ve animasyonlar." },
+    { id: "bildirim", name: "Bildirim & Ses", icon: SVG('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'),
+      hint: "Bildirimler ve QR giriş/çıkış sesleri." },
+    { id: "sirket", name: "Şirket", icon: SVG('<path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>'),
+      hint: "Şirket bilgileri, şubeler, abonelik ve genel ayarlar." },
+    { id: "calisma", name: "Vardiya & İzin", icon: SVG('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
+      hint: "Çalışma planları, vardiya şablonları, izin türleri ve tatiller." },
+    { id: "all", name: "Tümü", icon: SVG('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
+      hint: "" },
+  ];
+  const ID_GROUP = {
+    "my-profile-card": "hesap", "app-update-card": "hesap", "whatsnew-card": "hesap", "lpfx-recap-card": "hesap",
+    "ui-theme-settings-card": "gorunum", "anim-settings-card": "gorunum", "font-settings-card": "gorunum",
+    "my-row-prefs-card": "gorunum", "app-icon-card": "gorunum", "month-line-colors-card": "gorunum",
+    "lpfx-snd-card": "bildirim", "calisan-notif-settings-card": "bildirim", "native-push-settings-card": "bildirim",
+    "worker-notification-prefs-card": "bildirim", "notif-settings-card": "bildirim",
+    "patron-subscription-card": "sirket", "branches-settings-card": "sirket",
+    "calisan-swap-privacy-card": "calisma", "tr-holidays-ref-card": "calisma",
+  };
+  function groupOf(card) {
+    if (card.id && ID_GROUP[card.id]) return ID_GROUP[card.id];
+    const t = (card.querySelector(".card-title")?.textContent || "").toLocaleLowerCase("tr-TR");
+    if (/bildirim|push|ses\b|sesi/.test(t)) return "bildirim";
+    if (/profil|şifre|güncelleme|yenilik|özet/.test(t)) return "hesap";
+    if (/görünüm|tema|renk|yazı tipi|animasyon|ikon|satır/.test(t)) return "gorunum";
+    if (/şirket|şube|abonelik|konum|genel ayar|qr/.test(t)) return "sirket";
+    if (/izin|vardiya|çalışma|bayram|tatil|takas|plan/.test(t)) return "calisma";
+    return "hesap";
+  }
+  function settingsCards(page) {
+    return [...page.querySelectorAll(".settings-masonry > .card, .settings-wide > .card")];
+  }
+  window.lpApplySettingsGroups = function (pick) {
+    const page = document.getElementById("page-settings");
+    if (!page) return;
+    const cards = settingsCards(page);
+    if (!cards.length) return;
+    cards.forEach(c => c.classList.remove("lp-sg-off"));
+    const counts = {};
+    cards.forEach(c => {
+      const g = groupOf(c);
+      c.dataset.lpGroup = g;
+      if (getComputedStyle(c).display !== "none") counts[g] = (counts[g] || 0) + 1;
+    });
+    const avail = GROUPS.filter(g => g.id === "all" || counts[g.id]);
+    let cur = pick || (() => { try { return localStorage.getItem(SG_KEY); } catch (e) { return null; } })() || avail[0].id;
+    if (!avail.some(g => g.id === cur)) cur = avail[0].id;
+    try { localStorage.setItem(SG_KEY, cur); } catch (e) {}
+    let bar = page.querySelector(".lp-set-tabs");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "lp-set-tabs";
+      bar.setAttribute("role", "tablist");
+      const banner = document.getElementById("patron-settings-branch-banner");
+      if (banner && banner.parentNode === page) banner.after(bar); else page.prepend(bar);
+      const head = document.createElement("div");
+      head.className = "lp-set-head";
+      bar.after(head);
+    }
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    bar.innerHTML = avail.map(g => `<button type="button" role="tab" class="lp-set-tab${g.id === cur ? " on" : ""}" aria-selected="${g.id === cur}" onclick="lpApplySettingsGroups('${g.id}')">${g.icon}<span>${g.name}</span><span class="n">${g.id === "all" ? total : counts[g.id]}</span></button>`).join("");
+    const head = page.querySelector(".lp-set-head");
+    const gi = GROUPS.find(g => g.id === cur);
+    if (head) { head.textContent = gi && gi.hint ? gi.hint : ""; head.style.display = gi && gi.hint ? "" : "none"; }
+    if (cur !== "all") cards.forEach(c => { if (c.dataset.lpGroup !== cur) c.classList.add("lp-sg-off"); });
+    const wide = page.querySelector(".settings-wide");
+    if (wide) wide.style.display = cur === "all" || cur === "calisma" ? "" : "none";
+    if (pick) {
+      try { const on = bar.querySelector(".lp-set-tab.on"); on && on.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" }); } catch (e) {}
+      try { (document.querySelector(".main-content") || document.scrollingElement).scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {}
+    }
+  };
+  if (typeof window.loadSettingsPage === "function") {
+    const _origSettings = window.loadSettingsPage;
+    window.loadSettingsPage = function () {
+      const r = _origSettings.apply(this, arguments);
+      try { window.lpApplySettingsGroups(); } catch (e) {}
+      setTimeout(() => { try { window.lpApplySettingsGroups(); } catch (e) {} }, 400);
+      return r;
+    };
+  }
+})();
+</script>
+<!-- /LP_UI_TIDY_V1 -->

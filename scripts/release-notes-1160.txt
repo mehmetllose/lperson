@@ -1,0 +1,7 @@
+## Vardiya planı düzeltmesi
+
+- Patron vardiya planında seçim yaptıktan sonra açık kalan vardiya paneli düzeltildi.
+- Panelin dışına tıklayarak veya dokunarak kapatma, panel içinde işlem yaptıktan sonra da çalışır.
+- Panel Escape tuşuyla kapatılabilir; tekrar açılıp kapatıldığında eski etkileşim dinleyicileri birikmez.
+
+Web/OTA güncellemesidir; yeni APK kurulumu gerekmez.

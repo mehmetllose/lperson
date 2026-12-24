@@ -1,8 +1,8 @@
 {
- "version": "1.1.47",
+ "version": "1.1.85",
  "minNativeCode": 134,
  "base": "https://lperson.web.app/",
- "builtAt": "2026-12-02T18:38:25.322Z",
+ "builtAt": "2026-12-24T15:36:22.737Z",
  "files": [
   {
    "p": "app-icons/app-icon-dark.png",
@@ -15,9 +15,24 @@
    "size": 15235
   },
   {
+   "p": "app-icons/app-icon-gece.png",
+   "md5": "d95e06d7f39be6f7d0e30fb44443b94b",
+   "size": 32375
+  },
+  {
    "p": "app-icons/app-icon-gold.png",
    "md5": "63353429a0216c69b1d5a7f1daa896de",
    "size": 16387
+  },
+  {
+   "p": "app-icons/app-icon-kagit.png",
+   "md5": "6807594406233414e4999ba7c0621e23",
+   "size": 28570
+  },
+  {
+   "p": "app-icons/app-icon-kis.png",
+   "md5": "20e6e6a3e745b9cc5fcee1ffe8119522",
+   "size": 29569
   },
   {
    "p": "app-icons/app-icon-line.png",
@@ -33,6 +48,16 @@
    "p": "app-icons/app-icon-nobg.png",
    "md5": "208c48a59cf883af0d147a35eb99e78b",
    "size": 16790
+  },
+  {
+   "p": "app-icons/app-icon-okyanus.png",
+   "md5": "da4d5e8fbbd6e63ad126751089619930",
+   "size": 31242
+  },
+  {
+   "p": "app-icons/app-icon-orman.png",
+   "md5": "a669e632683c26c9ac50328cae0f2998",
+   "size": 32369
   },
   {
    "p": "app-icons/app-icon-pastel.png",
@@ -139,8 +164,8 @@
   },
   {
    "p": "index.html",
-   "md5": "0310ac9a02c0c795bf351e9e311b97fc",
-   "size": 2707543
+   "md5": "40dc7871d7c21c4e745269bd36ab9e44",
+   "size": 3272152
   },
   {
    "p": "intro/dash.png",

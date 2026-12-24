@@ -1,0 +1,122 @@
+<!-- LP_TIDY_V5: Ayarlar > Görünüm kartları açılır satırlar (Görünüm, Animasyonlar, Yazı tipi, Kart Vitrini, Uygulama ikonu) -->
+<style id="lp-tidy-v5">
+  .lpf-one { display: flex; align-items: center; gap: 10px; min-height: 30px; cursor: pointer; }
+  .lpf-one .card-title { flex: 1; min-width: 0; margin: 0 !important; }
+  .lpf-one > span { font-size: 12px; color: var(--text3); }
+  .lpf-one > i { font-style: normal; font-size: 18px; color: var(--text3); transition: transform .18s; }
+  .lpf-one[aria-expanded="true"] > i { transform: rotate(90deg); }
+  .lpf-one + .mlc-sec-body { padding: 14px 0 0; }
+  .lpf-one[aria-expanded="true"] + .mlc-sec-body { display: block; }
+  .lpf-one:focus-visible, .mlc-sec-hd:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+  .lpf-card > .mlc-sec:last-child { border-bottom: 0; }
+  .lpf-card > .mlc-sec:last-child:not(.open) { margin-bottom: -10px; }
+  .mlc-sec-body > .field:last-child { margin-bottom: 0 !important; }
+  .mp-showcase { gap: 0; }
+  .mp-showcase > .mp-preview { margin: 10px 0 4px; }
+  .mp-showcase > .mp-show-actions { padding-top: 14px; }
+  .mlc-sec-body > .mp-show-field + .mp-show-field { margin-top: 13px; }
+</style>
+<script>
+(function () {
+  if (window.__lpTidyV5) return;
+  window.__lpTidyV5 = true;
+  const $ = id => document.getElementById(id);
+  const txt = (root, sel) => { const e = root && root.querySelector(sel); return e ? e.textContent.trim() : ""; };
+  const openOf = {}; // kart → açık bölüm; kart yeniden çizilse de hatırlanır
+  const painters = [];
+
+  /** nodes'u açılır bir bölüme taşır; val() kapalıyken görünen değeri (metin ya da renk) verir */
+  function fold(group, host, id, title, nodes, val) {
+    nodes = nodes.filter(Boolean);
+    if (!nodes.length || nodes[0].closest(".mlc-sec")) return;
+    const sec = document.createElement("div");
+    sec.className = "mlc-sec"; sec.dataset.s = id;
+    sec.innerHTML = '<button type="button" class="mlc-sec-hd"><b></b><span></span><i>›</i></button><div class="mlc-sec-body"></div>';
+    const hd = sec.firstChild;
+    hd.querySelector("b").textContent = title;
+    nodes[0].before(sec);
+    nodes.forEach(n => sec.lastChild.appendChild(n));
+    const show = () => { const on = openOf[group] === id; sec.classList.toggle("open", on); hd.setAttribute("aria-expanded", String(on)); };
+    hd.addEventListener("click", () => {
+      openOf[group] = openOf[group] === id ? "" : id;
+      host.querySelectorAll(".mlc-sec").forEach(x => x.__lpShow && x.__lpShow());
+    });
+    sec.__lpShow = show;
+    show();
+    painters.push({ el: hd.querySelector("span"), val });
+  }
+
+  /** Tek ayarlı kart: başlık satırının kendisi açılır */
+  function foldCard(cardId, val) {
+    const card = $(cardId);
+    if (!card || card.querySelector(".lpf-one")) return;
+    const title = card.querySelector(".card-title");
+    if (!title) return;
+    const hd = document.createElement("div");
+    hd.className = "lpf-one"; hd.tabIndex = 0; hd.setAttribute("role", "button"); hd.setAttribute("aria-expanded", "false");
+    const body = document.createElement("div");
+    body.className = "mlc-sec-body";
+    title.before(hd);
+    hd.append(title, document.createElement("span"), Object.assign(document.createElement("i"), { textContent: "›" }));
+    while (hd.nextSibling) body.appendChild(hd.nextSibling);
+    card.appendChild(body);
+    const flip = () => hd.setAttribute("aria-expanded", String(hd.getAttribute("aria-expanded") !== "true"));
+    hd.addEventListener("click", flip);
+    hd.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+    painters.push({ el: hd.querySelector("span"), val: () => val(card) });
+  }
+
+  function paint() {
+    for (let i = painters.length - 1; i >= 0; i--) {
+      const p = painters[i];
+      if (!p.el.isConnected) { painters.splice(i, 1); continue; }
+      const v = p.val() || "";
+      if (v.charAt(0) === "#") { p.el.innerHTML = "<em></em>"; p.el.firstChild.style.background = v; }
+      else p.el.textContent = v;
+    }
+  }
+
+  function setup() {
+    const th = $("ui-theme-settings-card");
+    if (th && !th.classList.contains("lpf-card")) {
+      th.classList.add("lpf-card");
+      const hint = th.querySelector(".card-title + div");
+      if (hint && !hint.id) hint.remove();
+      const field = id => { const e = $(id); return e && e.closest(".field"); };
+      fold("theme", th, "mode", "Tema", [$("ui-theme-pick-grid"), $("ui-blend-controls")], () => txt(th, ".ui-theme-pick.on"));
+      // Tema geçiş animasyonu bitince seçili düğme değişir; satırdaki ad da o an güncellensin
+      new MutationObserver(paint).observe($("ui-theme-pick-grid"), { subtree: true, attributes: true, attributeFilter: ["class"] });
+      fold("theme", th, "bright", "Parlaklık", [field("ui-brightness-range")], () => txt(th, "#ui-brightness-val"));
+      fold("theme", th, "accent", "Vurgu rengi", [field("ui-accent-color")], () => ($("ui-accent-color") || {}).value);
+    }
+    const an = $("anim-settings-card");
+    if (an) {
+      an.classList.add("lpf-card");
+      const NAMES = { on: "Açık", lite: "Hafif", off: "Kapalı", auto: "Otomatik" };
+      fold("anim", an, "level", "Animasyon seviyesi", [$("anim-opts"), $("anim-dev-line")], () => { const b = an.querySelector("#anim-opts .anim-opt.on"); return b ? NAMES[b.dataset.animOpt] || "" : ""; });
+      fold("anim", an, "snow", "Kar topu", [$("lp-snow-opts")], () => { const b = an.querySelector("#lp-snow-opts .anim-opt.on"); return b ? NAMES[b.dataset.snow] || "" : ""; });
+    }
+    foldCard("font-settings-card", c => txt(c, ".font-opt.on b"));
+    foldCard("app-icon-card", c => txt(c, ".aic-opt.on b"));
+    const sc = document.querySelector(".mp-showcase");
+    if (sc) {
+      const f = sel => { const e = sc.querySelector(sel); return e && e.closest(".mp-show-field"); };
+      fold("vitrin", sc, "cover", "Kapak", [f(".mp-cov-grid")], () => txt(sc, ".mp-cov.on") || "Varsayılan");
+      fold("vitrin", sc, "pattern", "Desen", [f(".mp-pat-row")], () => txt(sc, ".mp-pat.on"));
+      fold("vitrin", sc, "motto", "Kısa söz", [f("#mp-motto")], () => { const v = (sc.querySelector("#mp-motto") || {}).value || ""; return v.length > 18 ? v.slice(0, 17) + "…" : v || "Yok"; });
+      fold("vitrin", sc, "pins", "Vitrin rozetleri", [f(".mp-pin-row")], () => { const n = sc.querySelectorAll(".mp-pin-row .on").length; return n ? n + " / 3" : "Otomatik"; });
+    }
+    paint();
+  }
+  function safe() { try { setup(); } catch (e) { console.warn("LP_TIDY_V5", e); } }
+  ["loadSettingsPage", "renderMyProfileCard", "renderAnimSettings", "renderFontSettings"].forEach(name => {
+    const o = window[name];
+    if (typeof o === "function") window[name] = function () { const r = o.apply(this, arguments); safe(); return r; };
+  });
+  const page = $("page-settings");
+  if (page) ["click", "input", "change"].forEach(ev => page.addEventListener(ev, () => setTimeout(() => { try { paint(); } catch (e) {} }, 0)));
+  setTimeout(safe, 1600); // diğer bloklar kartları yerleştirdikten sonra
+})();
+</script>
+<!-- /LP_TIDY_V5 -->
+

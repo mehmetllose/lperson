@@ -7,7 +7,7 @@
   "hosting": {
     "site": "lperson",
     "public": "public",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "**/*.bak-*"],
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "**/*.bak-*", "**/*.apk"],
     "headers": [
       {
         "source": "/version.json",
@@ -27,6 +27,13 @@
         "headers": [
           { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
         ]
+      }
+    ],
+    "redirects": [
+      {
+        "source": "/lperson-latest.apk",
+        "destination": "https://github.com/mehmetllose/lperson/releases/latest/download/lperson-latest.apk",
+        "type": 302
       }
     ],
     "rewrites": [{ "source": "**", "destination": "/index.html" }]

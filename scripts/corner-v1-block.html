@@ -1,0 +1,61 @@
+<!-- LP_CORNER_V1: Gizli Köşe düzeni, vitrin seçenekleri, fotoğraf ve kapak kenarları -->
+<style id="lp-corner-v1">
+  /* Fotoğraf ve renk geçişi kenarlığın altına da uzansın (yoksa yuvarlak içinde düz kesik kenar görünür) */
+  .lp-ph, .mp-av, .mp-preview-av, .uprof-av, .mp-cov { background-origin: border-box !important; background-clip: border-box !important; }
+  .mp-cov.on { box-shadow: 0 0 0 2px var(--accent); }
+  .mlc-sec-body > .mp-show-field:first-child > label { display: none; }
+  /* Ayarlarda iç içe kartlar: çerçeve yok, yalnız ayırıcı çizgi */
+  html body #app-screen#app-screen#app-screen #page-settings .card.lp-nested { border: 0 !important; border-top: 1px solid var(--lp-hair, var(--border)) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html body #app-screen#app-screen#app-screen #page-settings .card.lp-nested.lp-first { border-top: 0 !important; }
+  #page-settings .lp-set-tabs { background: var(--bg2) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+  /* ── Vitrin: efekt ── */
+  .uprof-hero > .pf-fx, .mp-preview > .pf-fx { position: absolute; left: 0; right: 0; top: -240px; bottom: -240px; z-index: 0; pointer-events: none; display: none; }
+  .uprof-hero, .mp-preview { overflow: hidden; }
+  .mp-preview > :not(.pf-fx) { position: relative; z-index: 1; }
+  .mp-top { border-bottom: 0; margin-bottom: 0; padding-top: 8px; }
+  :not(.pfx-shine) > .uprof-sheen { display: none; }
+  .pfx-snow > .pf-fx, .pfx-bubble > .pf-fx, .pfx-confetti > .pf-fx { display: block; }
+  .pfx-snow > .pf-fx { opacity: .8; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='240'%3E%3Ccircle cx='86' cy='42' r='2.4' fill='%23fff' fill-opacity='.5'/%3E%3Ccircle cx='105' cy='170' r='1' fill='%23fff' fill-opacity='.95'/%3E%3Ccircle cx='16' cy='22' r='1.8' fill='%23fff' fill-opacity='.7'/%3E%3Ccircle cx='214' cy='141' r='1.8' fill='%23fff' fill-opacity='.95'/%3E%3Ccircle cx='28' cy='97' r='2.4' fill='%23fff' fill-opacity='.95'/%3E%3Ccircle cx='153' cy='18' r='2.4' fill='%23fff' fill-opacity='.5'/%3E%3Ccircle cx='58' cy='13' r='1' fill='%23fff' fill-opacity='.7'/%3E%3Ccircle cx='111' cy='21' r='2.4' fill='%23fff' fill-opacity='.95'/%3E%3Ccircle cx='145' cy='112' r='1' fill='%23fff' fill-opacity='.5'/%3E%3Ccircle cx='19' cy='215' r='1.8' fill='%23fff' fill-opacity='.95'/%3E%3Ccircle cx='246' cy='61' r='2.4' fill='%23fff' fill-opacity='.7'/%3E%3Ccircle cx='165' cy='164' r='2.4' fill='%23fff' fill-opacity='.95'/%3E%3Ccircle cx='15' cy='146' r='1.8' fill='%23fff' fill-opacity='.5'/%3E%3Ccircle cx='223' cy='38' r='2.4' fill='%23fff' fill-opacity='.7'/%3E%3Ccircle cx='78' cy='111' r='1.4' fill='%23fff' fill-opacity='.95'/%3E%3Ccircle cx='82' cy='147' r='1' fill='%23fff' fill-opacity='.7'/%3E%3Ccircle cx='212' cy='178' r='1' fill='%23fff' fill-opacity='.5'/%3E%3Ccircle cx='167' cy='52' r='1.8' fill='%23fff' fill-opacity='.5'/%3E%3Ccircle cx='144' cy='186' r='1.4' fill='%23fff' fill-opacity='.7'/%3E%3Ccircle cx='113' cy='202' r='2.4' fill='%23fff' fill-opacity='.7'/%3E%3Ccircle cx='96' cy='80' r='1' fill='%23fff' fill-opacity='.5'/%3E%3Ccircle cx='67' cy='207' r='2.4' fill='%23fff' fill-opacity='.7'/%3E%3Ccircle cx='50' cy='182' r='1.8' fill='%23fff' fill-opacity='.5'/%3E%3Ccircle cx='203' cy='66' r='2.4' fill='%23fff' fill-opacity='.95'/%3E%3Ccircle cx='130' cy='228' r='1.8' fill='%23fff' fill-opacity='.95'/%3E%3Ccircle cx='42' cy='129' r='2.4' fill='%23fff' fill-opacity='.7'/%3E%3C/svg%3E"); }
+  .pfx-bubble > .pf-fx { opacity: .7; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='240'%3E%3Ccircle cx='206' cy='71' r='7' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='89' cy='33' r='3' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='130' cy='180' r='7' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='131' cy='15' r='7' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='260' cy='224' r='5' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='105' cy='79' r='7' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='86' cy='119' r='5' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='201' cy='168' r='7' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='39' cy='128' r='5' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='217' cy='27' r='5' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='38' cy='38' r='5' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='261' cy='131' r='10' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='147' cy='134' r='5' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3Ccircle cx='25' cy='206' r='5' fill='%23fff' fill-opacity='.08' stroke='%23bfe3ff' stroke-opacity='.7'/%3E%3C/svg%3E"); }
+  .pfx-confetti > .pf-fx { opacity: .65; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='270' height='240'%3E%3Crect x='142' y='136' width='4' height='8' rx='1' fill='%234ade80' transform='rotate(49 142 136)'/%3E%3Crect x='101' y='197' width='4' height='8' rx='1' fill='%23f472b6' transform='rotate(7 101 197)'/%3E%3Crect x='17' y='17' width='4' height='8' rx='1' fill='%2360a5fa' transform='rotate(54 17 17)'/%3E%3Crect x='212' y='81' width='4' height='8' rx='1' fill='%2360a5fa' transform='rotate(128 212 81)'/%3E%3Crect x='130' y='76' width='4' height='8' rx='1' fill='%23f472b6' transform='rotate(150 130 76)'/%3E%3Crect x='59' y='187' width='4' height='8' rx='1' fill='%2360a5fa' transform='rotate(66 59 187)'/%3E%3Crect x='164' y='98' width='4' height='8' rx='1' fill='%23c084fc' transform='rotate(107 164 98)'/%3E%3Crect x='249' y='195' width='4' height='8' rx='1' fill='%23f472b6' transform='rotate(15 249 195)'/%3E%3Crect x='99' y='103' width='4' height='8' rx='1' fill='%2360a5fa' transform='rotate(117 99 103)'/%3E%3Crect x='30' y='66' width='4' height='8' rx='1' fill='%23c084fc' transform='rotate(132 30 66)'/%3E%3Crect x='96' y='62' width='4' height='8' rx='1' fill='%234ade80' transform='rotate(128 96 62)'/%3E%3Crect x='225' y='10' width='4' height='8' rx='1' fill='%23f472b6' transform='rotate(136 225 10)'/%3E%3Crect x='132' y='177' width='4' height='8' rx='1' fill='%23f472b6' transform='rotate(134 132 177)'/%3E%3Crect x='174' y='31' width='4' height='8' rx='1' fill='%23c084fc' transform='rotate(4 174 31)'/%3E%3Crect x='40' y='109' width='4' height='8' rx='1' fill='%234ade80' transform='rotate(46 40 109)'/%3E%3Crect x='210' y='192' width='4' height='8' rx='1' fill='%23c084fc' transform='rotate(1 210 192)'/%3E%3Crect x='32' y='215' width='4' height='8' rx='1' fill='%23f472b6' transform='rotate(44 32 215)'/%3E%3Crect x='260' y='131' width='4' height='8' rx='1' fill='%23f472b6' transform='rotate(121 260 131)'/%3E%3Crect x='49' y='150' width='4' height='8' rx='1' fill='%23c084fc' transform='rotate(30 49 150)'/%3E%3Crect x='249' y='45' width='4' height='8' rx='1' fill='%23c084fc' transform='rotate(15 249 45)'/%3E%3C/svg%3E"); }
+  html[data-anim="on"] .pf-fx { animation: pfFall 18s linear infinite; }
+  html[data-anim="on"] .pfx-bubble > .pf-fx { animation-direction: reverse; animation-duration: 24s; }
+  html[data-anim="on"] .pfx-confetti > .pf-fx { animation-duration: 14s; }
+  @keyframes pfFall { from { transform: translateY(0); } to { transform: translateY(240px); } }
+  @media (prefers-reduced-motion: reduce) { .pf-fx { animation: none !important; } }
+
+  /* ── Vitrin: fotoğraf çerçevesi ── */
+  .uprof-hero:not(.pfr-ring) .uprof-ring { display: none; }
+  .pfr-double :is(.uprof-av, .mp-preview-av) { box-shadow: 0 0 0 2px var(--bg2), 0 0 0 4px var(--pf-a), 0 0 0 6px var(--bg2), 0 0 0 8px var(--pf-b); }
+  .pfr-dash :is(.uprof-av, .mp-preview-av) { outline: 2.5px dashed var(--pf-a); outline-offset: 4px; }
+  .pfr-glow :is(.uprof-av, .mp-preview-av) { box-shadow: 0 0 0 2px var(--pf-a), 0 0 20px 5px var(--pf-a); }
+  .pfr-soft :is(.uprof-av, .mp-preview-av) { border-radius: 30%; box-shadow: 0 0 0 3px var(--pf-a); }
+  .pfr-none :is(.uprof-av, .mp-preview-av) { border-color: transparent; box-shadow: none; }
+  .mp-preview:is(.pfr-double, .pfr-dash) .mp-preview-av { margin: 0 6px; }
+
+  /* ── Vitrin: ad stili ── */
+  .pfn-grad .pf-name { background: linear-gradient(90deg, color-mix(in srgb, var(--pf-a) 62%, var(--text)), color-mix(in srgb, var(--pf-b) 62%, var(--text))); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .pfn-hand .pf-name { font-family: "Dancing Script", "Segoe Script", "Snell Roundhand", cursive !important; font-size: 1.2em; }
+  .pfn-serif .pf-name { font-family: "Noto Serif", Georgia, serif !important; }
+  .pfn-mono .pf-name { font-family: "Roboto Mono", Consolas, monospace !important; letter-spacing: -.03em; }
+  .mp-pat-row.mp-emoji-row .mp-pat { min-width: 40px; padding: 6px 8px; font-size: 15px; line-height: 1.2; }
+  .mp-pat-row.mp-emoji-row .mp-pat:first-child { font-size: 10.5px; }
+
+  /* ── Gizli Köşe ── */
+  .lp-hub .mlc-sec-hd { min-height: 52px; }
+  .lp-hub .mlc-sec-hd b { font-size: 14px; }
+  .lp-hub .mlc-sec:last-child { border-bottom: 0; }
+  .lp-hub .owner-fun-theme-grid { margin: 4px 0 8px; padding: 0; }
+  .lp-hub-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--lp-hair, var(--border)); }
+  .lp-hub-row b { display: block; font-size: 14px; color: var(--text); }
+  .lp-hub-row small { display: block; font-size: 11.5px; color: var(--text3); margin-top: 2px; line-height: 1.35; }
+  .lp-hub .mlc-sec-body > .lp-hub-row:last-child { border-bottom: 0; }
+  .lp-hub #ofun-goal-sec { padding: 0 !important; }
+  .lp-hub-qr > div { margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; }
+  .lp-hub-qr > div > div:first-child { display: none; }
+  .lp-hub-lbl { margin: 18px 0 2px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); }
+  .lp-hub-lbl:first-child { margin-top: 0; }
+</style>
+<!-- /LP_CORNER_V1 -->
+

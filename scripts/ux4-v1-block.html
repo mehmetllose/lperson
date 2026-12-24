@@ -1,0 +1,28 @@
+<!-- LP_UX4_V1: üst çubuktaki saat gizli + Android'de üst bildirim çubuğu gizli (alt tuşlar yeni APK ile) -->
+<style>
+  #top-bar-clock { display: none !important; }
+</style>
+<script>
+(function () {
+  "use strict";
+  function sb() {
+    try {
+      const pack = typeof ctCapPlugins === "function" ? ctCapPlugins() : null;
+      if (!pack || !pack.StatusBar || !pack.Capacitor || !pack.Capacitor.isNativePlatform || !pack.Capacitor.isNativePlatform()) return null;
+      if (window.__inlineWidgetHost) return null; // widget QR penceresine dokunma
+      return pack.StatusBar;
+    } catch (e) { return null; }
+  }
+  function hideBars() { const S = sb(); if (S && S.hide) { try { S.hide().catch(() => {}); } catch (e) {} } }
+  window.lpHideSystemBars = hideBars;
+  // Tema rengi her ayarlandığında çubuk yeniden görünmesin
+  if (typeof window.syncNativeStatusBar === "function") {
+    const _o = window.syncNativeStatusBar;
+    window.syncNativeStatusBar = async function () { const r = await _o.apply(this, arguments); hideBars(); return r; };
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(hideBars, 150); });
+  window.addEventListener("focus", () => setTimeout(hideBars, 150));
+  [300, 1500, 4000].forEach(t => setTimeout(hideBars, t));
+})();
+</script>
+<!-- /LP_UX4_V1 -->

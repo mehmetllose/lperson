@@ -1,0 +1,440 @@
+<!-- LP_CV_APPS_V1: CV bölümünde iş başvuruları listesi (durum, arama, ara/WhatsApp, görüşme, not, personele çevirme) -->
+<style>
+#lp-cvapp-host{margin-bottom:20px;}
+#lp-cvapp-host .cva-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
+#lp-cvapp-host .cva-title{font-family:var(--font-display);font-size:16px;font-weight:800;color:var(--text);}
+#lp-cvapp-host .cva-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+#lp-cvapp-host .cva-search,#lp-cvapp-host .cva-pos{background:var(--bg3);border:1px solid var(--border);border-radius:9px;color:var(--text);padding:9px 12px;font-size:13px;outline:none;min-width:0;}
+#lp-cvapp-host .cva-search{flex:3 1 220px;}
+#lp-cvapp-host .cva-pos{flex:1 1 150px;}
+#lp-cvapp-host .cva-search:focus-visible,#lp-cvapp-host .cva-pos:focus-visible,.cva-b:focus-visible,.cva-chip:focus-visible,.cva-star:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+#lp-cvapp-host .cva-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px;margin-bottom:4px;scrollbar-width:none;}
+#lp-cvapp-host .cva-chips::-webkit-scrollbar{display:none;}
+.cva-chip{flex:0 0 auto;background:var(--bg3);border:1px solid var(--border);border-radius:999px;color:var(--text2);font:inherit;font-size:12px;font-weight:700;padding:7px 12px;cursor:pointer;}
+.cva-chip b{font-variant-numeric:tabular-nums;margin-left:4px;opacity:.75;}
+.cva-chip.on{border-color:var(--accent);color:var(--text);box-shadow:inset 0 0 0 1px var(--accent);}
+#lp-cvapp-host .cva-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:10px;align-items:start;}
+#lp-cvapp-host .cva-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:13px;min-width:0;}
+#lp-cvapp-host .cva-card.s-rejected{opacity:.68;}
+.cva-top{display:flex;gap:11px;align-items:flex-start;}
+.cva-av{flex:0 0 44px;width:44px;height:44px;border-radius:12px;object-fit:cover;background:var(--bg3);color:var(--text2);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;}
+.cva-main{flex:1;min-width:0;cursor:pointer;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;}
+.cva-name{font-size:14.5px;font-weight:700;color:var(--text);overflow-wrap:anywhere;}
+.cva-sub{font-size:11.5px;color:var(--text3);margin-top:2px;line-height:1.45;overflow-wrap:anywhere;}
+.cva-star{flex:0 0 auto;background:none;border:0;color:var(--text3);cursor:pointer;padding:6px;margin:-6px -6px 0 0;line-height:0;}
+.cva-star.on{color:#f5b301;}
+.cva-star.on svg{fill:currentColor;}
+.cva-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;}
+.cva-pill{font-size:11px;font-weight:700;border-radius:7px;padding:3px 8px;background:var(--bg3);color:var(--text2);}
+.cva-pill::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--cva-c,transparent);}
+.cva-pill.plain::before{display:none;}
+.cva-pill.today{color:var(--text);box-shadow:inset 0 0 0 1px var(--accent);}
+.s-pending{--cva-c:#f5a623;}.s-interview{--cva-c:#5b9cf6;}.s-approved{--cva-c:#34c26b;}.s-rejected{--cva-c:#ef5b5b;}
+.cva-note{font-size:12px;color:var(--text2);line-height:1.45;margin-top:8px;padding-left:9px;border-left:2px solid var(--border);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;}
+.cva-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px;}
+.cva-b{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;background:var(--bg3);border:1px solid var(--border);border-radius:9px;color:var(--text);font:inherit;font-size:12px;font-weight:700;padding:0 11px;cursor:pointer;text-decoration:none;}
+.cva-b svg,.cva-star svg{flex:0 0 auto;}
+.cva-acts .btn{min-height:36px;}
+.cva-b.red{color:var(--red);}
+.cva-empty{padding:26px 14px;text-align:center;color:var(--text3);font-size:13px;line-height:1.55;border:1px dashed var(--border);border-radius:14px;}
+.cva-foot{display:flex;justify-content:center;gap:8px;margin-top:12px;}
+.cva-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;}
+.cva-seg label{position:relative;cursor:pointer;margin:0;text-transform:none;letter-spacing:0;}
+.cva-seg input{position:absolute;opacity:0;pointer-events:none;}
+.cva-seg span{display:block;text-align:center;font-size:12px;font-weight:700;padding:9px 4px;border-radius:9px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);}
+.cva-seg input:checked+span{border-color:var(--cva-c);box-shadow:inset 0 0 0 1px var(--cva-c);color:var(--text);}
+.cva-seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px;}
+.cva-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.cva-view{position:fixed;inset:0;z-index:2600;background:rgba(0,0,0,.82);display:flex;flex-direction:column;padding-top:var(--lp-sa-top,env(safe-area-inset-top,0px));padding-bottom:var(--lp-sa-bottom,env(safe-area-inset-bottom,0px));}
+.cva-view-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--bg2);border-bottom:1px solid var(--border);}
+.cva-view-bar strong{flex:1;min-width:0;font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cva-view-body{flex:1;overflow:auto;padding:12px;}
+.cva-view-fit{margin:0 auto;overflow:hidden;background:#fff;}
+.cva-view-fit iframe{border:0;display:block;transform-origin:0 0;background:#fff;}
+</style>
+<script>
+(function () {
+  if (window.__lpCvAppsV1) return; window.__lpCvAppsV1 = 1;
+  const ST = { pending: "Yeni", interview: "Görüşme", approved: "Olumlu", rejected: "Reddedildi" };
+  const ORDER = { pending: 0, interview: 1, approved: 2, rejected: 3 };
+  const ui = { q: "", f: "all", pos: "", n: 30 };
+  const esc = s => escHtml(String(s == null ? "" : s)).replace(/'/g, "&#39;");
+  const svg = (d, s) => `<svg width="${s || 15}" height="${s || 15}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const IC = {
+    tel: svg('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.5 2.8.7a2 2 0 0 1 1.7 2z"/>'),
+    wa: svg('<path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5z"/>'),
+    cv: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
+    star: svg('<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/>', 18),
+  };
+  const isPat = () => typeof currentUser !== "undefined" && currentUser?.role === "patron";
+  const lower = s => String(s || "").toLocaleLowerCase("tr-TR");
+  const stOf = s => ST[s.status] ? s.status : "pending";
+  const find = id => getCvSubmissions().find(s => s.id === id);
+  const pad2 = n => String(n).padStart(2, "0");
+  const dayKey = d => d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  const ten = s => phoneDigitsTr(s.submitterPhone || "");
+  function posOf(s) {
+    if (s.position) return s.position;
+    const inv = (getCompany()?.cvFillInvites || []).find(i => i.code && i.code === s.inviteCode);
+    return (inv && inv.label) || s.templateName || "";
+  }
+  function whenTxt(s) { return s.submittedAt ? lpReqWhen({ createdAt: s.submittedAt }) : ""; }
+  function meetTxt(v) {
+    const d = new Date(v); if (isNaN(d)) return "";
+    const t = new Date(), y = new Date(); y.setDate(y.getDate() + 1);
+    const day = dayKey(d) === dayKey(t) ? "Bugün" : dayKey(d) === dayKey(y) ? "Yarın" : d.toLocaleDateString("tr-TR", { day: "numeric", month: "short", weekday: "short" });
+    return day + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+  function tplRows(s) {
+    const t = getCvTemplates().find(x => x.id === s.templateId);
+    return t ? cvMigrateRows(JSON.parse(JSON.stringify(t.rows || []))) : null;
+  }
+  function fieldVal(s, key) {
+    const r = (tplRows(s) || []).find(x => x.kind === "field" && x.fieldKey === key);
+    return r ? String((s.fillValues || {})[r.id] || "").trim() : "";
+  }
+  function photoOf(s) {
+    const rows = tplRows(s) || [], ph = s.photos || {};
+    const r = rows.find(x => x.kind === "photo" && ph[x.id]);
+    const v = r ? ph[r.id] : "";
+    return /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : "";
+  }
+
+  /* ── Kayıt: sunucudaki güncel listeye uygulanır, bu arada gelen başvurular ezilmez ── */
+  async function commit(fn) {
+    const comp = getCompany(); if (!comp) return false;
+    const before = comp.cvSubmissions || [];
+    comp.cvSubmissions = fn(before.map(s => ({ ...s })));
+    paint();
+    if (window.LP_DEMO_MODE) return true;
+    try {
+      if (!_fbReady || !_firestore) throw new Error("bağlantı yok");
+      const ref = _firestore.collection("companies").doc(comp.id);
+      const next = await _firestore.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        const list = fn(((snap.data() || {}).cvSubmissions || []).map(s => ({ ...s })));
+        tx.set(ref, { cvSubmissions: list }, { merge: true });
+        return list;
+      });
+      const c = getCompany(); if (c) c.cvSubmissions = next;
+      try { if (_lpCoShadow[comp.id]) _lpCoShadow[comp.id].cvSubmissions = lpCoClone(next); } catch (e) {} // LP_SAFE_SAVE_V1 karşılaştırma tabanı
+      localCacheSave(); paint();
+      return true;
+    } catch (e) {
+      console.warn("cv-apps", e);
+      const c = getCompany(); if (c) c.cvSubmissions = before;
+      paint();
+      showToast("Kaydedilemedi, bağlantıyı kontrol edin", "err");
+      return false;
+    }
+  }
+  const patch = (id, p) => commit(l => l.map(s => s.id === id ? { ...s, ...p } : s));
+  async function dropFromInvites(subs) {
+    if (window.LP_DEMO_MODE) return;
+    const by = {};
+    subs.forEach(s => { if (s.inviteCode) (by[s.inviteCode] = by[s.inviteCode] || new Set()).add(s.id); });
+    for (const code of Object.keys(by)) {
+      const ref = _firestore.collection("cvInvites").doc(code);
+      await _firestore.runTransaction(async tx => {
+        const snap = await tx.get(ref); if (!snap.exists) return;
+        const list = snap.data().publicSubmissions || [];
+        const left = list.filter(s => !by[code].has(s.id));
+        if (left.length !== list.length) tx.set(ref, { publicSubmissions: left }, { merge: true });
+      });
+    }
+  }
+  async function setStatus(id, status) {
+    const s = find(id); if (!s) return;
+    const old = { status: s.status || "pending", reviewedAt: s.reviewedAt || "" };
+    if (!(await patch(id, { status, reviewedAt: new Date().toISOString() }))) return;
+    const msg = (s.submitterName || "Başvuru") + ": " + ST[status];
+    if (window.lpOfferUndo) lpOfferUndo(msg, async () => { if (!(await patch(id, old))) throw new Error("undo"); });
+    else showToast(msg + " ✓");
+  }
+  async function removeSubs(ids, text) {
+    if (!(await lpConfirm(text, { okText: "Sil", danger: true }))) return false;
+    const set = new Set(ids);
+    const gone = getCvSubmissions().filter(s => set.has(s.id));
+    try { await dropFromInvites(gone); } catch (e) { showToast("Silinemedi, bağlantıyı kontrol edin", "err"); return false; }
+    const ok = await commit(l => l.filter(s => !set.has(s.id)));
+    if (ok) showToast(gone.length > 1 ? gone.length + " başvuru silindi" : "Başvuru silindi");
+    return ok;
+  }
+
+  /* Davet belgelerindeki yeni gönderimleri şirkete aktarır; önce şirkete yazar, sonra davetten siler. */
+  window.cvMergeInviteSubmissionsIntoCompany = async function () {
+    const comp = getCompany();
+    if (!comp?.id || !isPat() || !_fbReady) return false;
+    const fresh = [], seen = [];
+    for (const inv of comp.cvFillInvites || []) {
+      if (!inv.code) continue;
+      try {
+        const doc = await fsGetDoc("cvInvites", inv.code);
+        (doc?.publicSubmissions || []).forEach(s => {
+          seen.push({ id: s.id, inviteCode: inv.code });
+          if (!getCvSubmissions().some(x => x.id === s.id)) fresh.push(s);
+        });
+      } catch (e) { console.warn("cvMergeInvite", inv.code, e); }
+    }
+    if (fresh.length && !(await commit(l => l.concat(fresh.filter(s => !l.some(x => x.id === s.id)))))) return false;
+    if (seen.length) try { await dropFromInvites(seen); } catch (e) { console.warn("cvMergeInvite clear", e); }
+    return fresh.length > 0;
+  };
+
+  /* Adayın telefonla çektiği fotoğraf küçültülür (büyük fotoğraf başvurunun gönderilmesini engelliyordu). */
+  window.cvPublicPhotoFile = function (rid, inp) {
+    const st = window._cvPublicFill, f = inp?.files?.[0];
+    if (!st || !f) return;
+    const url = URL.createObjectURL(f), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 480 / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      st.photos[rid] = c.toDataURL("image/jpeg", 0.8);
+      cvPublicSyncForm();
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); inp.value = ""; cvPublicToast("Bu fotoğraf açılamadı, başka bir fotoğraf seçin", "warn"); };
+    im.src = url;
+  };
+
+  /* ── Liste ── */
+  function matches(s) {
+    if (ui.pos && posOf(s) !== ui.pos) return false;
+    const q = lower(ui.q).trim();
+    if (!q) return true;
+    const hay = lower([s.submitterName, posOf(s), s.note, s.submitterPhone, ...Object.values(s.fillValues || {})].join(" "));
+    const dq = q.replace(/\D/g, "").replace(/^0/, "");
+    if (dq.length >= 4 && String(s.submitterPhone || "").replace(/\D/g, "").includes(dq)) return true;
+    return q.split(/\s+/).every(w => hay.includes(w));
+  }
+  function cardHtml(s, repeat) {
+    const st = stOf(s), ph = photoOf(s), t = ten(s), id = esc(s.id);
+    const ini = String(s.submitterName || "?").trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toLocaleUpperCase("tr-TR");
+    const today = s.interviewAt && dayKey(new Date(s.interviewAt)) === dayKey(new Date());
+    const btn = (a, txt, cls) => `<button type="button" class="${cls === "pri" ? "btn btn-primary btn-sm" : "cva-b " + (cls || "")}" data-cva="${a}">${txt}</button>`;
+    let next = "";
+    if (st === "pending") next = btn("meet", "Görüşmeye çağır", "pri") + btn("rejected", "Reddet", "red");
+    else if (st === "interview") next = btn("approved", "Olumlu", "pri") + btn("rejected", "Reddet", "red");
+    else if (st === "approved") next = s.hiredWorkerId ? "" : btn("hire", "Personel olarak ekle", "pri");
+    else next = btn("pending", "Yeniden değerlendir");
+    return `<div class="cva-card s-${st}" data-id="${id}">
+      <div class="cva-top">
+        ${ph ? `<img class="cva-av" src="${ph}" alt=""/>` : `<div class="cva-av">${esc(ini)}</div>`}
+        <button type="button" class="cva-main" data-cva="open" title="Ayrıntı ve not">
+          <div class="cva-name">${esc(s.submitterName || "İsimsiz")}</div>
+          <div class="cva-sub">${[posOf(s), whenTxt(s)].filter(Boolean).map(esc).join(" · ")}${s.submitterPhone ? "<br>" + esc(formatPhoneForStorage(s.submitterPhone) || s.submitterPhone) : ""}</div>
+        </button>
+        <button type="button" class="cva-star ${s.starred ? "on" : ""}" data-cva="star" aria-pressed="${!!s.starred}" aria-label="Yıldızla">${IC.star}</button>
+      </div>
+      <div class="cva-meta">
+        <span class="cva-pill">${s.hiredWorkerId ? "İşe alındı" : ST[st]}</span>
+        ${s.interviewAt && st === "interview" ? `<span class="cva-pill plain ${today ? "today" : ""}">Görüşme: ${esc(meetTxt(s.interviewAt))}</span>` : ""}
+        ${repeat ? `<span class="cva-pill plain">Birden çok başvurusu var</span>` : ""}
+      </div>
+      ${s.note ? `<div class="cva-note">${esc(s.note)}</div>` : ""}
+      <div class="cva-acts">
+        ${next}
+        ${t ? `<a class="cva-b" href="tel:+90${t}">${IC.tel}Ara</a>` + btn("wa", IC.wa + "WhatsApp") : ""}
+        ${s.manual ? "" : btn("cv", IC.cv + "CV")}
+      </div>
+    </div>`;
+  }
+  function paint() {
+    const host = document.getElementById("lp-cvapp-host");
+    if (!host || !host.firstElementChild) return;
+    const all = getCvSubmissions();
+    const poss = [...new Set(all.map(posOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, "tr"));
+    if (ui.pos && !poss.includes(ui.pos)) ui.pos = "";
+    const sel = host.querySelector(".cva-pos");
+    sel.style.display = poss.length > 1 ? "" : "none";
+    sel.innerHTML = `<option value="">Tüm pozisyonlar</option>` + poss.map(p => `<option value="${esc(p)}" ${p === ui.pos ? "selected" : ""}>${esc(p)}</option>`).join("");
+    host.querySelector(".cva-tools").style.display = host.querySelector(".cva-chips").style.display = all.length ? "" : "none";
+    const base = all.filter(matches);
+    const cnt = k => base.filter(s => k === "all" || (k === "star" ? s.starred : stOf(s) === k)).length;
+    host.querySelector(".cva-chips").innerHTML = [["all", "Tümü"], ...Object.entries(ST), ["star", "Yıldızlı"]].map(([k, l]) =>
+      `<button type="button" class="cva-chip ${ui.f === k ? "on" : ""}" aria-pressed="${ui.f === k}" data-f="${k}">${l}<b>${cnt(k)}</b></button>`).join("");
+    const phones = {};
+    all.forEach(s => { const t = ten(s); if (t) phones[t] = (phones[t] || 0) + 1; });
+    const list = base.filter(s => ui.f === "all" || (ui.f === "star" ? s.starred : stOf(s) === ui.f)).sort((a, b) => {
+      const x = stOf(a), y = stOf(b);
+      if (x !== y) return ORDER[x] - ORDER[y];
+      if (x === "interview" && (a.interviewAt || b.interviewAt)) return String(a.interviewAt || "9").localeCompare(String(b.interviewAt || "9"));
+      return String(b.submittedAt || "").localeCompare(String(a.submittedAt || ""));
+    });
+    const box = host.querySelector(".cva-body");
+    if (!all.length) box.innerHTML = `<div class="cva-empty">Henüz başvuru yok. Aşağıdaki şablondan <b>Başvurana kod</b> ile link gönderin ya da elden gelen başvuruyu <b>Başvuru ekle</b> ile kaydedin.</div>`;
+    else if (!list.length) box.innerHTML = `<div class="cva-empty">Bu filtreye uyan başvuru yok.</div>`;
+    else box.innerHTML = `<div class="cva-list">${list.slice(0, ui.n).map(s => cardHtml(s, phones[ten(s)] > 1)).join("")}</div>`;
+    const foot = [];
+    if (list.length > ui.n) foot.push(`<button type="button" class="cva-b" data-cva="more">${list.length - ui.n} başvuru daha göster</button>`);
+    if (ui.f === "rejected" && list.length) foot.push(`<button type="button" class="cva-b red" data-cva="purge">Listedeki ${list.length} başvuruyu sil</button>`);
+    if (foot.length) box.innerHTML += `<div class="cva-foot">${foot.join("")}</div>`;
+    window.__lpCvaShown = list.map(s => s.id);
+  }
+  function render() {
+    const content = document.getElementById("documents-content");
+    if (!content) return;
+    let host = document.getElementById("lp-cvapp-host");
+    if (!host) { host = document.createElement("div"); host.id = "lp-cvapp-host"; content.parentNode.insertBefore(host, content); bind(host); }
+    const show = isPat() && !window._cvEditorOpen && document.getElementById("doc-type-sel")?.value === "cv";
+    host.style.display = show ? "" : "none";
+    if (!show) return;
+    if (!host.firstElementChild) host.innerHTML = `
+      <div class="cva-head"><div class="cva-title">İş Başvuruları</div><button type="button" class="cva-b" data-cva="add">+ Başvuru ekle</button></div>
+      <div class="cva-tools"><input type="search" class="cva-search" placeholder="Ad, telefon, not veya CV içinde ara" aria-label="Başvurularda ara"/><select class="cva-pos" aria-label="Pozisyon"></select></div>
+      <div class="cva-chips"></div><div class="cva-body"></div>`;
+    paint();
+  }
+  function bind(host) {
+    host.addEventListener("input", e => { if (e.target.classList.contains("cva-search")) { ui.q = e.target.value; ui.n = 30; paint(); } });
+    host.addEventListener("change", e => { if (e.target.classList.contains("cva-pos")) { ui.pos = e.target.value; ui.n = 30; paint(); } });
+    host.addEventListener("click", e => {
+      const chip = e.target.closest("[data-f]");
+      if (chip) { ui.f = chip.dataset.f; ui.n = 30; paint(); return; }
+      const b = e.target.closest("[data-cva]"); if (!b) return;
+      const a = b.dataset.cva;
+      if (a === "add") return openAdd();
+      if (a === "more") { ui.n += 30; return paint(); }
+      if (a === "purge") { const ids = window.__lpCvaShown.slice(); return void removeSubs(ids, ids.length + " reddedilen başvuru kalıcı olarak silinsin mi?"); }
+      const s = find(b.closest(".cva-card")?.dataset.id); if (!s) return;
+      if (a === "open") openDetail(s.id);
+      else if (a === "meet") openDetail(s.id, "interview");
+      else if (a === "star") void patch(s.id, { starred: !s.starred });
+      else if (a === "wa") openWa(s);
+      else if (a === "cv") openCv(s);
+      else if (a === "hire") hire(s.id);
+      else void setStatus(s.id, a);
+    });
+  }
+
+  /* ── Pratik işlemler ── */
+  function openWa(s) {
+    const firm = getCompany()?.name || "", st = stOf(s), pos = posOf(s);
+    let m = `Merhaba ${s.submitterName || ""}, ${firm ? firm + " olarak " : ""}${pos ? pos + " " : ""}iş başvurunuzu aldık.`;
+    if (st === "interview") m += s.interviewAt ? ` Sizi ${new Date(s.interviewAt).toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" })} saat ${meetTxt(s.interviewAt).slice(-5)} görüşmesine bekliyoruz. Uygun musunuz?` : " Sizinle görüşmek istiyoruz. Hangi gün ve saat uygun olursunuz?";
+    else if (st === "approved") m += " Başvurunuz olumlu değerlendirildi. İşe başlangıç için sizinle görüşmek istiyoruz.";
+    else if (st === "rejected") m += " Bu pozisyon için şu an olumlu dönüş yapamıyoruz. İlginiz için teşekkür ederiz.";
+    window.open("https://wa.me/90" + ten(s) + "?text=" + encodeURIComponent(m), "_blank");
+  }
+  function cvHtmlOf(s) {
+    const doc = s.docId && getDocuments().find(d => d.id === s.docId);
+    if (doc && doc.cvHtml) return doc.cvHtml;
+    const rows = tplRows(s);
+    if (rows) return buildCvPrintDocument(s.docName || "CV", rows, null, Object.fromEntries(Object.entries(s.photos || {}).map(([k, v]) => [k, esc(v)])), s.fillValues || {});
+    return `<!DOCTYPE html><meta charset="utf-8"><body style="font:16px sans-serif;padding:40px;color:#222"><h2>${esc(s.submitterName)}</h2><p>${esc(s.submitterPhone)}</p><p style="color:#777">Bu başvurunun CV şablonu silinmiş. Adayın yazdıkları:</p>${Object.values(s.fillValues || {}).filter(Boolean).map(v => `<p style="white-space:pre-wrap">${esc(v)}</p>`).join("")}</body>`;
+  }
+  function openCv(s) {
+    const native = !!window.Capacitor?.isNativePlatform?.();
+    const ov = document.createElement("div");
+    ov.className = "cva-view";
+    ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "CV");
+    ov.innerHTML = `<div class="cva-view-bar"><strong>${esc(s.submitterName || "CV")}</strong>${native ? "" : `<button type="button" class="cva-b" data-v="print">Yazdır / PDF</button>`}<button type="button" class="cva-b" data-v="close">Kapat</button></div><div class="cva-view-body"><div class="cva-view-fit"><iframe sandbox="allow-same-origin allow-modals" title="CV"></iframe></div></div>`;
+    document.body.appendChild(ov);
+    const fr = ov.querySelector("iframe"), fit = ov.querySelector(".cva-view-fit"), W = 820, H = 1150;
+    const size = () => { const k = Math.min(1.1, (ov.querySelector(".cva-view-body").clientWidth - 24) / W); fr.style.width = W + "px"; fr.style.height = H + "px"; fr.style.transform = "scale(" + k + ")"; fit.style.width = W * k + "px"; fit.style.height = H * k + "px"; };
+    size(); fr.srcdoc = cvHtmlOf(s);
+    const close = () => { window.removeEventListener("resize", size); document.removeEventListener("keydown", key, true); ov.remove(); };
+    const key = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    window.addEventListener("resize", size); document.addEventListener("keydown", key, true);
+    ov.addEventListener("click", e => {
+      const v = e.target.closest("[data-v]")?.dataset.v;
+      if (v === "close" || e.target.classList.contains("cva-view-body")) close();
+      else if (v === "print") fr.contentWindow.print();
+    });
+    ov.querySelector('[data-v="close"]').focus();
+  }
+  const segHtml = cur => `<div class="field"><label>Durum</label><div class="cva-seg">${Object.entries(ST).map(([k, l]) => `<label class="s-${k}"><input type="radio" name="cva-st" value="${k}" ${k === cur ? "checked" : ""}/><span>${l}</span></label>`).join("")}</div></div>`;
+  function meetHtml(v) {
+    const d = v ? new Date(v) : null, ok = d && !isNaN(d);
+    return `<div class="cva-two" id="cva-meet"><div class="field"><label>Görüşme günü</label><input type="date" id="cva-date" value="${ok ? dayKey(d) : ""}"/></div><div class="field"><label>Saat</label><input type="time" id="cva-time" value="${ok ? pad2(d.getHours()) + ":" + pad2(d.getMinutes()) : ""}"/></div></div>`;
+  }
+  function readMeet() {
+    const d = document.getElementById("cva-date").value, t = document.getElementById("cva-time").value;
+    if (!d) return "";
+    const x = new Date(d + "T" + (t || "09:00")); return isNaN(x) ? "" : x.toISOString();
+  }
+  function openDetail(id, preset) {
+    const s = find(id); if (!s) return;
+    openModal(esc(s.submitterName || "Başvuru"), `
+      <div class="cva-sub" style="margin:0 0 14px;font-size:12.5px;">${[posOf(s), whenTxt(s), formatPhoneForStorage(s.submitterPhone) || s.submitterPhone].filter(Boolean).map(esc).join(" · ")}</div>
+      ${segHtml(preset || stOf(s))}
+      ${meetHtml(s.interviewAt)}
+      <div class="field"><label>Not (aday görmez)</label><textarea id="cva-note" rows="4" maxlength="2000" placeholder="Örn: 2 yıl kasiyerlik yapmış, hafta sonu çalışabilir">${esc(s.note)}</textarea></div>
+      <button type="button" class="cva-b red" id="cva-del">Başvuruyu sil</button>`, async () => {
+      const status = document.querySelector('input[name="cva-st"]:checked')?.value || stOf(s);
+      const p = { status, note: document.getElementById("cva-note").value.trim(), interviewAt: readMeet() };
+      if (status !== stOf(s)) p.reviewedAt = new Date().toISOString();
+      if (!(await patch(id, p))) return false;
+      showToast("Başvuru güncellendi ✓");
+      return true;
+    });
+    const meet = document.getElementById("cva-meet");
+    const sync = () => { meet.style.display = document.querySelector('input[name="cva-st"]:checked')?.value === "interview" ? "" : "none"; };
+    document.querySelectorAll('input[name="cva-st"]').forEach(r => r.addEventListener("change", sync)); sync();
+    document.getElementById("cva-del").onclick = async () => { if (await removeSubs([id], (s.submitterName || "Bu") + " başvurusu kalıcı olarak silinsin mi?")) closeModal(); };
+  }
+  function openAdd() {
+    openModal("Başvuru Ekle", `
+      <div class="field"><label>Ad Soyad</label><input type="text" id="cva-name" maxlength="80" placeholder="Ad Soyad"/></div>
+      <div class="cva-two"><div class="field"><label>Telefon</label><input type="tel" id="cva-phone" placeholder="05xx xxx xx xx"/></div>
+      <div class="field"><label>Pozisyon</label><input type="text" id="cva-position" maxlength="60" placeholder="Örn: Kasiyer"/></div></div>
+      <div class="field"><label>Not</label><textarea id="cva-note" rows="3" maxlength="2000" placeholder="Deneyim, uygun saatler"></textarea></div>`, async () => {
+      const v = i => document.getElementById(i).value.trim();
+      if (!v("cva-name")) { showToast("Ad soyad girin", "warn"); return false; }
+      const sub = { id: "cvs" + genId(), manual: true, submitterName: v("cva-name"), submitterPhone: v("cva-phone"), position: v("cva-position"), note: v("cva-note"), status: "pending", submittedAt: new Date().toISOString() };
+      ui.f = "all"; ui.q = ""; ui.pos = "";
+      const q = document.querySelector("#lp-cvapp-host .cva-search"); if (q) q.value = "";
+      if (!(await commit(l => l.some(x => x.id === sub.id) ? l : l.concat(sub)))) return false;
+      showToast("Başvuru eklendi ✓");
+      return true;
+    });
+  }
+  function hire(id) {
+    const s = find(id); if (!s) return;
+    openAddEmployeeModal();
+    const nameEl = document.getElementById("emp-name"); if (!nameEl) return;
+    const set = (i, v) => { const el = document.getElementById(i); if (el && v) el.value = v; };
+    set("emp-name", s.submitterName);
+    set("emp-phone", formatPhoneForStorage(s.submitterPhone));
+    set("emp-jobtitle", s.position || fieldVal(s, "jobTitle"));
+    set("emp-address", fieldVal(s, "address"));
+    const map = { "ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u" };
+    const root = lower(s.submitterName).replace(/[çğıöşü]/g, c => map[c]).replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "");
+    if (root) { let u = root, i = 2; while (DB.users.some(x => lower(x.username) === u)) u = root + i++; set("emp-username", u); }
+    const orig = window._modalSaveFn;
+    window._modalSaveFn = async () => {
+      const had = new Set(DB.users.map(u => u.id));
+      const r = await orig();
+      const nu = r !== false && DB.users.find(u => !had.has(u.id) && u.role === "calisan" && u.name === document.getElementById("emp-name")?.value.trim());
+      if (nu) try { await linkHired(id, nu.id); } catch (e) { console.warn("cv-apps hire", e); showToast("Personel eklendi, CV belgelere eklenemedi", "warn"); }
+      return r;
+    };
+  }
+  async function linkHired(id, uid) {
+    const s = find(id), comp = getCompany(); if (!s || !comp) return;
+    let docId = s.docId || "";
+    if (!s.manual) {
+      if (!comp.documents) comp.documents = [];
+      const doc = docId && comp.documents.find(d => d.id === docId);
+      if (doc) doc.workerId = uid;
+      else {
+        docId = "d" + genId();
+        comp.documents.push({ id: docId, workerId: uid, type: "cv", name: s.docName || "CV", note: "İş başvurusu: " + (s.submitterName || ""), cvTemplateId: s.templateId || "", cvHtml: cvHtmlOf(s), mimeType: "text/html", uploadedAt: new Date().toISOString() });
+      }
+      if (!window.LP_DEMO_MODE) await persistCompanyDocuments(comp);
+    }
+    await patch(id, { status: "approved", hiredWorkerId: uid, docId });
+    if (currentPage === "documents") renderDocumentsPage(true);
+  }
+
+  const oR = window.renderDocumentsPage;
+  window.renderDocumentsPage = function () {
+    const x = oR.apply(this, arguments);
+    try { render(); } catch (e) { console.warn("cv-apps", e); }
+    return x;
+  };
+})();
+</script>

@@ -1,0 +1,460 @@
+<!-- LP_SNOW_V1: kış efekti — kar yağışı, kartın üst kenarında biriken kar, imleçle/parmakla yuvarlanıp büyüyen kar topu -->
+<script>
+(function () {
+  "use strict";
+  const COL = 4;
+  const SNOW_H = 8;
+  const MIN_R = 7;
+  const GROW = 0.55;
+  const REFILL = 0.22;
+  const GRAVITY = 1500;
+  const MELT_AFTER = 5;
+  const FAR = 260;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  function startSnowball(opts) {
+    const canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.dataset.snowball = "1";
+    canvas.style.cssText = `position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none;z-index:${opts.zIndex ?? 40}`;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return () => {
+    };
+    document.body.appendChild(canvas);
+    let W = 0, H = 0, dpr = 1;
+    let level = "off";
+    let ledges = [];
+    let boxes = [];
+    let softBoxes = [];
+    let snowing = false;
+    let flakes = [];
+    let light = false;
+    let raf = 0, last = 0, lastScan = 0, stopped = false;
+    const pointer = { x: -9999, y: -9999, t: 0, touch: false, down: false };
+    const resize = () => {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+    };
+    const newFlake = (anywhere) => {
+      const r = 0.7 + Math.random() * 1.3;
+      return {
+        x: Math.random() * W,
+        y: anywhere ? Math.random() * H : -6,
+        r,
+        vy: 16 + r * 14 + Math.random() * 10,
+        sway: 5 + Math.random() * 12,
+        phase: Math.random() * 6.28,
+        alpha: 0.35 + Math.random() * 0.5,
+        tilt: Math.random() * 3.14
+      };
+    };
+    const isLightBehind = (el) => {
+      for (let n = el; n; n = n.parentElement) {
+        const m = getComputedStyle(n).backgroundColor.match(/[\d.]+/g);
+        if (m && (m.length < 4 || Number(m[3]) > 0.5)) return 0.3 * +m[0] + 0.59 * +m[1] + 0.11 * +m[2] > 150;
+      }
+      return false;
+    };
+    const makeTarget = (n) => {
+      const t = new Float32Array(n), a = Math.random() * 9, b = Math.random() * 9;
+      for (let i = 0; i < n; i++) t[i] = SNOW_H * (0.85 + 0.2 * Math.sin(i * 0.045 + a) + 0.12 * Math.sin(i * 0.13 + b));
+      return t;
+    };
+    const place = (l) => {
+      const r = l.el.getBoundingClientRect();
+      l.left = r.left;
+      l.width = r.width;
+      l.top = l.side === "top" ? r.top : r.bottom;
+    };
+    const isUncovered = (l) => {
+      const y = l.side === "top" ? l.top + 4 : l.top - 4;
+      if (l.width < 120 || y < 0 || y > H) return false;
+      return [0.3, 0.5, 0.7].some((k) => {
+        const hit = document.elementFromPoint(l.left + l.width * k, y);
+        return !!hit && l.el.contains(hit);
+      });
+    };
+    const isPageOpen = (page) => {
+      if (page.getBoundingClientRect().width < 120) return false;
+      return [0.3, 0.5, 0.7].some((k) => {
+        const hit = document.elementFromPoint(W / 2, H * k);
+        if (!hit) return false;
+        if (page.contains(hit)) return true;
+        for (let n = hit; n && !n.contains(page); n = n.parentElement) {
+          if (getComputedStyle(n).position === "fixed") return false;
+        }
+        return true;
+      });
+    };
+    const boxesOf = (selector) => {
+      const out = [];
+      if (selector) {
+        document.querySelectorAll(selector).forEach((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width && r.height && r.bottom > 0 && r.top < H) out.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+        });
+      }
+      return out;
+    };
+    const scan = () => {
+      level = document.hidden ? "off" : opts.level();
+      if (level === "off") {
+        ledges = [];
+        snowing = false;
+        return;
+      }
+      const next = [];
+      for (const spec of opts.ledges) {
+        const side = spec.side || "top";
+        document.querySelectorAll(spec.selector).forEach((el) => {
+          let l = ledges.find((o) => o.el === el);
+          if (!l) {
+            l = { el, side, z: spec.zIndex ?? opts.zIndex ?? 40, left: 0, top: 0, width: 0, radius: 0, visible: false, snow: new Float32Array(0), target: new Float32Array(0), ball: null };
+          }
+          place(l);
+          if (!l.width) return;
+          l.radius = side === "top" ? Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, 40) : 0;
+          const n = Math.max(2, Math.ceil(l.width / COL) + 1);
+          if (l.snow.length !== n) {
+            l.target = makeTarget(n);
+            l.snow = l.target.slice();
+            l.ball = null;
+          }
+          l.visible = isUncovered(l);
+          next.push(l);
+        });
+      }
+      ledges = next;
+      const ledge = ledges.find((l) => l.visible) || ledges.find((l) => isPageOpen(l.el));
+      const scene = ledge || !opts.scenes ? null : Array.from(document.querySelectorAll(opts.scenes)).find(isPageOpen);
+      snowing = !!(ledge || scene);
+      if (!snowing) return;
+      canvas.style.zIndex = String(ledge ? ledge.z : opts.zIndex ?? 40);
+      light = isLightBehind(ledge ? ledge.el.parentElement : scene || null);
+      boxes = boxesOf(opts.occluders);
+      softBoxes = boxesOf(opts.soft);
+      const want = Math.round(clamp(W * H / 16e3, 22, 80) * (level === "lite" ? 0.5 : 1));
+      while (flakes.length < want) flakes.push(newFlake(true));
+      flakes.length = want;
+    };
+    const edgeY = (l, x) => {
+      const d = Math.min(x, l.width - x);
+      if (d >= l.radius) return l.top;
+      const k = l.radius - Math.max(0, d);
+      return l.top + l.radius - Math.sqrt(Math.max(0, l.radius * l.radius - k * k));
+    };
+    const snowAt = (l, x) => l.snow[clamp(Math.round(x / COL), 0, l.snow.length - 1)];
+    const makeBall = (x) => ({
+      idle: 0,
+      x,
+      y: 0,
+      r: MIN_R,
+      vx: 0,
+      vy: 0,
+      rot: 0,
+      falling: false,
+      grab: true,
+      roll: 0,
+      shape: Array.from({ length: 16 }, () => 0.955 + Math.random() * 0.09),
+      specks: Array.from({ length: 7 }, () => [Math.random() * 6.28, 0.2 + Math.random() * 0.6, 0.03 + Math.random() * 0.05])
+    });
+    const maxRadius = () => W < 700 ? 24 : 34;
+    const gather = (l, b, from, to) => {
+      const a = Math.floor(Math.min(from, to) / COL), z = Math.ceil(Math.max(from, to) / COL);
+      let area = 0;
+      for (let i = Math.max(0, a); i <= Math.min(l.snow.length - 1, z); i++) {
+        const take = Math.max(0, l.snow[i] - 0.8);
+        l.snow[i] -= take;
+        area += take * COL;
+      }
+      b.r = Math.min(maxRadius(), Math.sqrt(b.r * b.r + area * GROW / Math.PI));
+    };
+    const onPointer = (x, y, touch) => {
+      const px = pointer.x, fresh = performance.now() - pointer.t < 400;
+      pointer.x = x;
+      pointer.y = y;
+      pointer.t = performance.now();
+      pointer.touch = touch;
+      pointer.down = true;
+      for (const l of ledges) {
+        if (!l.visible || l.ball) continue;
+        const lx = x - l.left, band = touch ? 34 : 20;
+        if (!fresh || Math.abs(x - px) < 1 || lx < 0 || lx > l.width || Math.abs(y - l.top) > band) continue;
+        l.ball = makeBall(clamp(lx, MIN_R + 4, l.width - MIN_R - 4));
+      }
+    };
+    const stepBall = (l, dt) => {
+      const b = l.ball;
+      if (!b) return;
+      if (b.falling) {
+        b.vy += GRAVITY * dt;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.rot += b.vx * dt / b.r;
+        if (b.y - b.r > H) l.ball = null;
+        return;
+      }
+      const lx = pointer.x - l.left, dy = pointer.y - l.top;
+      const reach = b.r * 2 + (pointer.touch ? 34 : 22);
+      const recent = performance.now() - pointer.t < 1500;
+      // Bir kez tutulan top, parmak kalkana / imleç iyice uzaklaşana kadar bırakılmaz (hızlı ya da kavisli sürüklemede takılmasın)
+      if (pointer.down && recent && Math.abs(lx - b.x) < 140 + b.r && dy > -reach && dy < (pointer.touch ? 40 : 26)) {
+        b.grab = true; b.roll = 0;
+      } else if (b.grab && (!pointer.down || (!pointer.touch && Math.abs(dy) > FAR))) {
+        b.grab = false;
+        if (Math.abs(b.vx) > 60) b.roll = Math.sign(b.vx);
+        else if (!pointer.touch) b.roll = b.x < l.width / 2 ? -1 : 1; // imleç uzaklaştı: ortada kalmasın, yakın kenardan düşsün
+      }
+      const held = b.grab && (pointer.touch || recent || Math.abs(lx - b.x) > 4);
+      if (held) b.vx += ((lx - b.x) * 14 - b.vx) * Math.min(1, dt * 16);
+      else if (b.roll) b.vx += (b.roll * Math.max(220, Math.abs(b.vx)) - b.vx) * Math.min(1, dt * 4);
+      else b.vx *= Math.exp(-dt * 3.2);
+      b.idle = held || b.roll ? 0 : b.idle + dt;
+      if (b.idle > MELT_AFTER) {
+        b.r -= 14 * dt;
+        if (b.r < 2) {
+          l.ball = null;
+          return;
+        }
+      }
+      b.vx = clamp(b.vx, -1500, 1500);
+      const from = b.x;
+      b.x += b.vx * dt;
+      b.rot += (b.x - from) / b.r;
+      if (b.idle <= MELT_AFTER) gather(l, b, from, b.x);
+      const over = Math.max(8, b.r * 0.35);
+      if (b.x > l.width - over && b.vx > 0 || b.x < over && b.vx < 0) {
+        b.falling = true;
+        b.vx = Math.sign(b.vx) * clamp(Math.abs(b.vx), 90, 320);
+        b.y = l.top - b.r;
+        b.vy = 0;
+      }
+    };
+    const step = (dt, t) => {
+      for (const f of flakes) {
+        const y0 = f.y;
+        f.y += f.vy * dt;
+        f.x += Math.sin(t / 1400 + f.phase) * f.sway * dt;
+        for (const l of ledges) {
+          if (!l.visible || f.x < l.left || f.x > l.left + l.width || y0 > l.top || f.y < l.top - SNOW_H) continue;
+          const i = clamp(Math.round((f.x - l.left) / COL), 0, l.snow.length - 1);
+          l.snow[i] = Math.min(SNOW_H * 1.5, l.snow[i] + f.r * 0.7);
+          Object.assign(f, newFlake(false));
+          break;
+        }
+        if (f.y > H + 8) Object.assign(f, newFlake(false));
+      }
+      for (const l of ledges) {
+        if (!l.visible) continue;
+        stepBall(l, dt);
+        const s = l.snow, ballX = l.ball && !l.ball.falling ? l.ball.x : -999;
+        for (let i = 0; i < s.length; i++) {
+          if (Math.abs(i * COL - ballX) < 12) continue;
+          if (s[i] < l.target[i]) s[i] = Math.min(l.target[i], s[i] + REFILL * dt);
+          else s[i] += (l.target[i] - s[i]) * dt * 0.05;
+        }
+        for (let i = 1; i < s.length - 1; i++) s[i] += ((s[i - 1] + s[i + 1]) / 2 - s[i]) * Math.min(1, dt * 0.5);
+      }
+    };
+    const drawSnow = (l) => {
+      const n = l.snow.length;
+      const taper = (x) => {
+        const k = clamp(Math.min(x, l.width - x) / 10, 0, 1);
+        return Math.sqrt(k * (2 - k));
+      };
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const x = Math.min(i * COL, l.width);
+        ctx.lineTo(l.left + x, edgeY(l, x) - l.snow[i] * taper(x));
+      }
+      for (let i = n - 1; i >= 0; i--) {
+        const x = Math.min(i * COL, l.width);
+        ctx.lineTo(l.left + x, edgeY(l, x) + 1);
+      }
+      ctx.closePath();
+      ctx.fillStyle = light ? "#ffffff" : "#ecebe8";
+      ctx.fill();
+      if (light) {
+        ctx.strokeStyle = "rgba(110,140,175,.55)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    };
+    const drawBall = (l, b) => {
+      const x = l.left + b.x;
+      const y = b.falling ? b.y : edgeY(l, clamp(b.x, 0, l.width)) - b.r - Math.min(1, snowAt(l, b.x)) + 1;
+      if (!b.falling) b.y = y;
+      const n = b.shape.length;
+      const pt = (i) => {
+        const a = b.rot + i / n * Math.PI * 2, r = b.r * b.shape[i % n];
+        return [x + Math.cos(a) * r, y + Math.sin(a) * r];
+      };
+      ctx.beginPath();
+      const [ax, ay] = pt(0), [zx, zy] = pt(n - 1);
+      ctx.moveTo((ax + zx) / 2, (ay + zy) / 2);
+      for (let i = 0; i < n; i++) {
+        const [cx, cy] = pt(i), [dx, dy] = pt(i + 1);
+        ctx.quadraticCurveTo(cx, cy, (cx + dx) / 2, (cy + dy) / 2);
+      }
+      ctx.closePath();
+      const g = ctx.createRadialGradient(x - b.r * 0.3, y - b.r * 0.35, b.r * 0.2, x, y, b.r * 1.05);
+      g.addColorStop(0, light ? "#ffffff" : "#f4f3f0");
+      g.addColorStop(1, light ? "#d3e0ee" : "#d5d4d0");
+      ctx.fillStyle = g;
+      ctx.fill();
+      if (light) {
+        ctx.strokeStyle = "rgba(110,140,175,.6)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.fillStyle = "rgba(120,130,145,.28)";
+      for (const [a, d, s] of b.specks) {
+        ctx.beginPath();
+        ctx.arc(x + Math.cos(a + b.rot) * d * b.r, y + Math.sin(a + b.rot) * d * b.r, Math.max(0.6, s * b.r), 0, 6.29);
+        ctx.fill();
+      }
+    };
+    const draw = () => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = light ? "#8fa9c6" : "#ffffff";
+      for (const f of flakes) {
+        const inside = (b) => f.x > b.l && f.x < b.r && f.y > b.t && f.y < b.b;
+        if (boxes.some(inside)) continue;
+        ctx.globalAlpha = softBoxes.some(inside) ? f.alpha * 0.4 : f.alpha;
+        ctx.beginPath();
+        ctx.ellipse(f.x, f.y, f.r * 1.25, f.r * 0.85, f.tilt, 0, 6.29);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      for (const l of ledges) {
+        if (!l.visible) continue;
+        drawSnow(l);
+        if (l.ball) drawBall(l, l.ball);
+      }
+    };
+    let idleTimer = 0;
+    const schedule = (idle) => {
+      if (stopped) return;
+      if (idle) idleTimer = window.setTimeout(() => frame(performance.now()), 600);
+      else raf = requestAnimationFrame(frame);
+    };
+    function frame(t) {
+      if (stopped) return;
+      if (t - lastScan > 250) {
+        lastScan = t;
+        scan();
+      }
+      canvas.style.display = snowing ? "block" : "none";
+      if (!snowing) {
+        last = 0;
+        schedule(true);
+        return;
+      }
+      const moving = ledges.some((l) => l.ball && (l.ball.falling || Math.abs(l.ball.vx) > 2 || l.ball.idle > MELT_AFTER));
+      const minGap = moving && level === "full" ? 0 : 30;
+      if (last && t - last < minGap) {
+        schedule(false);
+        return;
+      }
+      const dt = last ? Math.min(0.05, (t - last) / 1e3) : 0.016;
+      last = t;
+      for (const l of ledges) place(l);
+      step(dt, t);
+      draw();
+      schedule(false);
+    }
+    const onMove = (e) => {
+      if (e.pointerType !== "touch") onPointer(e.clientX, e.clientY, false);
+    };
+    const onTouch = (e) => {
+      const p = e.touches[0];
+      if (p) onPointer(p.clientX, p.clientY, true);
+    };
+    const onRelease = (e) => { if (!e.touches.length) pointer.down = false; };
+    const onLeave = () => { if (!pointer.touch) pointer.down = false; };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("touchstart", onTouch, { passive: true });
+    window.addEventListener("touchmove", onTouch, { passive: true });
+    window.addEventListener("touchend", onRelease, { passive: true });
+    window.addEventListener("touchcancel", onRelease, { passive: true });
+    document.documentElement.addEventListener("mouseleave", onLeave);
+    window.addEventListener("resize", resize);
+    const onScroll = () => {
+      lastScan = 0;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    resize();
+    schedule(true);
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(idleTimer);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("touchstart", onTouch);
+      window.removeEventListener("touchmove", onTouch);
+      window.removeEventListener("touchend", onRelease);
+      window.removeEventListener("touchcancel", onRelease);
+      document.documentElement.removeEventListener("mouseleave", onLeave);
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      canvas.remove();
+    };
+  }
+  const isSnowSeason = (d = /* @__PURE__ */ new Date()) => [11, 0].includes(d.getMonth());
+  if (window.__lpSnowV1) return;
+  window.__lpSnowV1 = true;
+  if (window.__inlineWidgetHost || window.AndroidInlineScan) return; // QR widget penceresinde çalışmaz
+
+  const KEY = "lp_snow";
+  // Gizli Köşe'deki Kar teması seçiliyken mevsime bakılmaz
+  const karTheme = () => typeof currentUser !== "undefined" && !!currentUser && !!document.querySelector("#app-screen.dash-theme-kar, .dash-themed-root.dash-theme-kar");
+  const isOn = () => { try { return localStorage.getItem(KEY) !== "off"; } catch (e) { return true; } };
+  const reduced = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+
+  startSnowball({
+    ledges: [
+      { selector: "#patron-dashboard .lp-greet" },
+      { selector: "#calisan-dashboard .calisan-dash-profile" },
+      { selector: "#auth-screen .auth-box", zIndex: 100001 }
+    ],
+    occluders: "#nav-sidebar, #top-bar, .main-header, .lp-greet, .calisan-dash-profile, .auth-box",
+    // QR sayfası hariç: kamera ve ekrandaki kodun üstüne kar gelmesin
+    scenes: "#app-screen .page.active:not(#page-qr)",
+    soft: ".page.active :is(.card, .stat-card, .req-card, .emp-row, .ann-row, .day-row, table)",
+    zIndex: 150, // üst barın üstünde, açılan yan menünün altında
+    level: () => {
+      if (!isOn() || !(isSnowSeason() || karTheme()) || reduced.matches) return "off";
+      const a = document.documentElement.getAttribute("data-anim");
+      return a === "off" ? "off" : a === "lite" ? "lite" : "full";
+    }
+  });
+
+  /* Ayarlar > Animasyonlar kartına aç/kapat */
+  function addSetting() {
+    const card = document.getElementById("anim-settings-card");
+    if (!card || document.getElementById("lp-snow-opts")) return;
+    const box = document.createElement("div");
+    box.id = "lp-snow-opts";
+    box.style.marginTop = "14px";
+    box.innerHTML = '<label style="display:block;margin-bottom:6px;">Kar topu (Aralık–Ocak)</label>'
+      + '<div class="anim-opts"><button type="button" class="anim-opt" data-snow="on"><b>AÇIK</b><span>Kar yağar, kenarda kar topu yuvarlanır</span></button>'
+      + '<button type="button" class="anim-opt" data-snow="off"><b>KAPALI</b><span>Kar efekti gösterilmez</span></button></div>';
+    const paint = () => box.querySelectorAll("[data-snow]").forEach(b => b.classList.toggle("on", (b.dataset.snow === "on") === isOn()));
+    box.addEventListener("click", e => {
+      const b = e.target.closest("[data-snow]");
+      if (!b) return;
+      try { localStorage.setItem(KEY, b.dataset.snow); } catch (x) {}
+      paint();
+    });
+    card.appendChild(box);
+    paint();
+  }
+  const orig = window.renderAnimSettings;
+  if (typeof orig === "function") window.renderAnimSettings = function () { const r = orig.apply(this, arguments); try { addSetting(); } catch (e) {} return r; };
+  addSetting();
+})();
+</script>
+<!-- /LP_SNOW_V1 -->

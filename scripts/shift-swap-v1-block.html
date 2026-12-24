@@ -1,0 +1,125 @@
+<!-- LP_SHIFT_SWAP_V1: personel takas düğmesi, vardiya planında dokunarak taşı/takas (mobil) -->
+<style id="lp-shift-swap-v1">
+  .lp-swap-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; padding: 12px 14px;
+    border: 1px solid rgba(217,70,239,.35); background: rgba(217,70,239,.08); border-radius: 14px; }
+  .lp-swap-bar .t { flex: 1 1 180px; min-width: 0; font-size: 12px; color: var(--text2); line-height: 1.45; }
+  .lp-swap-bar .t b { display: block; font-size: 13.5px; color: var(--text); margin-bottom: 2px; }
+  .lp-swap-bar .btn { min-height: 40px; white-space: nowrap; }
+  .lp-swap-bar .btn-swap { background: #d946ef; color: #fff; border: 0; box-shadow: 0 8px 18px rgba(217,70,239,.25); }
+  .my-shift-swap-btn { width: 26px !important; height: 26px !important; font-size: 14px !important; border-radius: 8px !important; }
+  /* Dokunarak taşı modu */
+  .splan-ib.lp-move-on { background: #d946ef !important; border-color: #d946ef !important; color: #fff !important; }
+  .lp-move-hint { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+    z-index: 2500; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px);
+    padding: 11px 12px 11px 16px; border-radius: 14px; background: var(--bg2); border: 1px solid #d946ef;
+    box-shadow: 0 14px 40px rgba(0,0,0,.5); font-size: 13px; color: var(--text); }
+  .lp-move-hint .btn { flex-shrink: 0; }
+  body.lp-move-mode #shift-plan-root .splan-cell-inner { cursor: pointer; outline: 1px dashed rgba(217,70,239,.35); outline-offset: -3px; }
+  #shift-plan-root .splan-cell-inner.lp-move-src { outline: 3px solid #d946ef !important; outline-offset: -2px; box-shadow: 0 0 0 4px rgba(217,70,239,.25); animation: lpMovePulse 1.2s ease-in-out infinite; }
+  @keyframes lpMovePulse { 50% { box-shadow: 0 0 0 7px rgba(217,70,239,.12); } }
+  html[data-anim="off"] #shift-plan-root .splan-cell-inner.lp-move-src { animation: none; }
+  body:has(#splan-swap-confirm) .lp-move-hint { display: none; }
+</style>
+<script>
+(function () {
+  if (window.__lpShiftSwapV1) return; window.__lpShiftSwapV1 = true;
+
+  /* ── Personel: "Haftalık Vardiyalarım" üstüne açık bir takas düğmesi ── */
+  if (typeof renderMyShiftsPage === "function") {
+    const _r = renderMyShiftsPage;
+    window.renderMyShiftsPage = function () {
+      const out = _r.apply(this, arguments);
+      try {
+        const root = document.getElementById("my-shift-plan-root");
+        if (root && currentUser?.role === "calisan" && !root.querySelector(".lp-swap-bar")) {
+          const bar = document.createElement("div");
+          bar.className = "lp-swap-bar";
+          bar.innerHTML = `<div class="t"><b>Vardiya takası</b>Bir iş arkadaşınla gün değiştirmek için düğmeye bas ya da tablodaki günün üstündeki ⇄ simgesine dokun.</div>
+            <button type="button" class="btn btn-swap" onclick="openNewShiftSwapModal()">⇄ Takas iste</button>`;
+          root.prepend(bar);
+        }
+      } catch (e) {}
+      return out;
+    };
+  }
+
+  /* ── Patron: vardiya planında dokunarak taşı / takas et (sürüklemeye gerek yok) ── */
+  let mode = false, src = null;
+  function hint(text) {
+    let el = document.getElementById("lp-move-hint");
+    if (!mode) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "lp-move-hint";
+      el.className = "lp-move-hint";
+      document.body.appendChild(el);
+    }
+    el.innerHTML = `<span>${text}</span><button type="button" class="btn btn-secondary btn-sm" onclick="lpMoveMode(false)">Bitti</button>`;
+  }
+  function paint() {
+    document.querySelectorAll("#shift-plan-root .splan-cell-inner.lp-move-src").forEach(c => c.classList.remove("lp-move-src"));
+    if (mode && src) {
+      const c = document.querySelector(`#shift-plan-root .splan-cell-inner[data-worker-id="${CSS.escape(src.workerId)}"][data-date-key="${CSS.escape(src.dateKey)}"]`);
+      if (c) c.classList.add("lp-move-src");
+    }
+    document.body.classList.toggle("lp-move-mode", mode);
+    const b = document.getElementById("lp-move-btn");
+    if (b) b.classList.toggle("lp-move-on", mode);
+    hint(src ? "Şimdi yerine geçeceği güne dokun (aynı satır = gün değişimi, başka personel = takas)." : "Taşımak istediğin güne dokun.");
+  }
+  window.lpMoveMode = function (on) {
+    mode = on == null ? !mode : !!on;
+    src = null;
+    paint();
+  };
+  document.addEventListener("click", ev => {
+    if (!mode) return;
+    const cell = ev.target.closest && ev.target.closest("#shift-plan-root .splan-cell-inner");
+    if (!cell) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const workerId = cell.getAttribute("data-worker-id"), dateKey = cell.getAttribute("data-date-key");
+    if (!workerId || !dateKey) return;
+    if (!src) { src = { workerId, dateKey }; paint(); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {} return; }
+    if (src.workerId === workerId && src.dateKey === dateKey) { src = null; paint(); return; }
+    const srcEl = document.querySelector(`#shift-plan-root .splan-cell-inner.lp-move-src`) || cell;
+    const st = { active: true, srcEl, workerId: src.workerId, dateKey: src.dateKey, over: cell };
+    src = null; paint();
+    try { splanFinishDrop(st, null, null); } catch (e) { console.warn("lpMove", e); }
+  }, true);
+  document.addEventListener("keydown", ev => { if (mode && ev.key === "Escape") window.lpMoveMode(false); });
+
+  if (typeof renderShiftPlanPage === "function") {
+    const _rp = renderShiftPlanPage;
+    window.renderShiftPlanPage = function () {
+      const out = _rp.apply(this, arguments);
+      try {
+        const root = document.getElementById("shift-plan-root");
+        const tb = root && root.querySelector(".splan-toolbar");
+        if (tb && typeof canManageCompanyShifts === "function" && canManageCompanyShifts() && !tb.querySelector("#lp-move-btn")) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.id = "lp-move-btn";
+          b.className = "btn btn-secondary btn-sm splan-ib";
+          b.title = "Dokunarak taşı / takas et";
+          b.setAttribute("aria-label", "Dokunarak taşı veya takas et");
+          b.innerHTML = "⇄ Taşı";
+          b.onclick = () => window.lpMoveMode();
+          const sp = tb.querySelector(".splan-tb-sp");
+          if (sp) tb.insertBefore(b, sp); else tb.appendChild(b);
+        }
+      } catch (e) {}
+      paint();
+      return out;
+    };
+  }
+  // Başka sayfaya geçince modu kapat
+  if (typeof navTo === "function") {
+    const _nav = navTo;
+    window.navTo = function (page) {
+      if (mode && page !== "shifts") { mode = false; src = null; paint(); }
+      return _nav.apply(this, arguments);
+    };
+  }
+})();
+</script>
+<!-- /LP_SHIFT_SWAP_V1 -->

@@ -20,6 +20,13 @@ import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.splashscreen.SplashScreen;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.graphics.Insets;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 import java.lang.ref.WeakReference;
@@ -76,6 +83,7 @@ public class MainActivity extends BridgeActivity {
         }
         super.onCreate(savedInstanceState);
         liveRef = new WeakReference<>(this);
+        applyImmersive();
         ensureShiftNotificationChannel();
         WebView wv = getBridge().getWebView();
         try {
@@ -95,6 +103,8 @@ public class MainActivity extends BridgeActivity {
             wv.addJavascriptInterface(new LocShareBridge(this), "AndroidLocShare");
                 wv.addJavascriptInterface(new WebOta(this, getBridge(), wv), "AndroidWebOta");
                 wv.addJavascriptInterface(new AppIconBridge(this), "AndroidAppIcon");
+                wv.addJavascriptInterface(new InsetsBridge(), "AndroidInsets");
+                installInsetsListener(wv);
                 if (openedFromWidgetQr) {
                     wv.post(() -> deliverWidgetQr(wv));
                 }
@@ -115,30 +125,90 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
     }
 
-    void applyThemeChrome(String bgHex, boolean light) {
+    // LP_EDGE_V1: kenardan kenara (çubuklar görünür + şeffaf, içerik arkalarına uzanır)
+    static volatile String lpInsets = "0,0,0,0,0";
+    private boolean lpLightBars = false;
+
+    void applyImmersive() {
+        if (openedFromWidgetQr) return;
         try {
             Window w = getWindow();
             if (w == null) return;
-            int color;
-            try {
-                color = Color.parseColor(bgHex);
-            } catch (Exception e) {
-                color = light ? Color.parseColor("#E4E4E4") : Color.parseColor("#0F0F0F");
+            WindowCompat.setDecorFitsSystemWindows(w, false);
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 29) {
+                w.setStatusBarContrastEnforced(false);
+                w.setNavigationBarContrastEnforced(false);
             }
-            w.setStatusBarColor(color);
-            w.setNavigationBarColor(color);
-            if (Build.VERSION.SDK_INT >= 23) {
-                View decor = w.getDecorView();
-                int flags = decor.getSystemUiVisibility();
-                if (light) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                else flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                if (Build.VERSION.SDK_INT >= 26) {
-                    if (light) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                    else flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            if (Build.VERSION.SDK_INT >= 28) {
+                WindowManager.LayoutParams lp = w.getAttributes();
+                if (lp.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES) {
+                    lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                    w.setAttributes(lp);
                 }
-                decor.setSystemUiVisibility(flags);
+            }
+            WindowInsetsControllerCompat c = WindowCompat.getInsetsController(w, w.getDecorView());
+            if (c != null) {
+                c.show(WindowInsetsCompat.Type.systemBars());
+                c.setAppearanceLightStatusBars(lpLightBars);
+                c.setAppearanceLightNavigationBars(lpLightBars);
             }
         } catch (Exception ignored) {}
+    }
+
+    void installInsetsListener(final WebView wv) {
+        if (wv == null || openedFromWidgetQr) return;
+        ViewCompat.setOnApplyWindowInsetsListener(wv, (v, insets) -> {
+            try {
+                Insets sb = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+                boolean imeOn = insets.isVisible(WindowInsetsCompat.Type.ime()) && ime.bottom > 0;
+                float d = v.getResources().getDisplayMetrics().density;
+                if (d <= 0) d = 1f;
+                int t = Math.round(sb.top / d), r = Math.round(sb.right / d), l = Math.round(sb.left / d);
+                int b = imeOn ? 0 : Math.round(sb.bottom / d);
+                // Klavye: WebView'in alt kenarını klavyenin üstüne çek
+                ViewGroup.LayoutParams p = v.getLayoutParams();
+                if (p instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams mp = (ViewGroup.MarginLayoutParams) p;
+                    int want = imeOn ? ime.bottom : 0;
+                    if (mp.bottomMargin != want) { mp.bottomMargin = want; v.setLayoutParams(mp); }
+                }
+                String val = t + "," + r + "," + b + "," + l + "," + (imeOn ? 1 : 0);
+                if (!val.equals(lpInsets)) {
+                    lpInsets = val;
+                    pushInsets(wv);
+                }
+            } catch (Exception ignored) {}
+            return ViewCompat.onApplyWindowInsets(v, insets);
+        });
+        ViewCompat.requestApplyInsets(wv);
+    }
+
+    void pushInsets(WebView wv) {
+        try {
+            final String js = "window.lpSetNativeInsets&&window.lpSetNativeInsets('" + lpInsets + "')";
+            wv.post(() -> { try { wv.evaluateJavascript(js, null); } catch (Exception ignored) {} });
+        } catch (Exception ignored) {}
+    }
+
+    static class InsetsBridge {
+        @JavascriptInterface
+        public String get() { return lpInsets; }
+        @JavascriptInterface
+        public boolean edgeToEdge() { return true; }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) applyImmersive();
+    }
+
+    void applyThemeChrome(String bgHex, boolean light) {
+        lpLightBars = light;
+        applyImmersive();
     }
 
     private void ensureShiftNotificationChannel() {
@@ -160,6 +230,7 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         liveRef = new WeakReference<>(this);
         NotifyWatchService.appInForeground = true;
+        applyImmersive();
         try {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.cancel(71001);

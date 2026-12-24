@@ -1,0 +1,81 @@
+<!-- LP_TIP_V1: grafiklerde dokununca ayrıntı balonu -->
+<style>
+.lptip{position:fixed;z-index:270000;pointer-events:none;max-width:220px;padding:8px 11px;border-radius:10px;font-size:12px;line-height:1.4;font-weight:600;
+  color:#fff;background:rgba(20,20,20,.96);border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.45);
+  opacity:0;transform:translate(-50%,calc(-100% - 6px)) scale(.92);transform-origin:50% 100%;transition:opacity .14s,transform .18s cubic-bezier(.2,.9,.3,1.3);white-space:pre-line;text-align:center}
+.lptip.show{opacity:1;transform:translate(-50%,calc(-100% - 10px)) scale(1)}
+.lptip.below{transform:translate(-50%,6px) scale(.92);transform-origin:50% 0}
+.lptip.below.show{transform:translate(-50%,10px) scale(1)}
+.lptip::after{content:"";position:absolute;left:50%;bottom:-5px;width:9px;height:9px;margin-left:-5px;transform:rotate(45deg);
+  background:inherit;border-right:1px solid rgba(255,255,255,.12);border-bottom:1px solid rgba(255,255,255,.12)}
+.lptip.below::after{bottom:auto;top:-5px;border:0;border-left:1px solid rgba(255,255,255,.12);border-top:1px solid rgba(255,255,255,.12)}
+.lptip b{color:var(--accent,#ffd400);font-weight:800}
+[data-lptip]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+[data-lptip].lptip-on{filter:brightness(1.35);transition:filter .15s}
+[data-lptip].lptip-on .owner-chart7d-bar,[data-lptip].lptip-on.myh-wd-bar .myh-wd-fill{box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+</style>
+<script>
+(function () {
+  "use strict";
+  if (window.__lpTipV1) return;
+  window.__lpTipV1 = true;
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Metin biçimi: "Başlık|Satır 2|Satır 3" → ilk satır kalın
+  window.lpTip7d = function (d) {
+    try {
+      const parts = [fmtDateTR(d.key, false), d.hours > 0 ? fmtH(d.hours) + " çalışma" : "Çalışma yok"];
+      if (d.earn > 0) parts.push(fmtEarnUi(d.earn, getCurrency()));
+      return parts.join("|");
+    } catch (e) { return String(d.key || ""); }
+  };
+  let tip = null, cur = null, hideT = 0;
+  function el() {
+    if (!tip) { tip = document.createElement("div"); tip.className = "lptip"; tip.setAttribute("role", "tooltip"); document.body.appendChild(tip); }
+    return tip;
+  }
+  function show(target) {
+    const raw = target.getAttribute("data-lptip");
+    if (!raw) return;
+    if (cur && cur !== target) cur.classList.remove("lptip-on");
+    cur = target;
+    target.classList.add("lptip-on");
+    const lines = raw.split("|");
+    const t = el();
+    t.innerHTML = `<b>${esc(lines[0])}</b>${lines.slice(1).map(x => "<br>" + esc(x)).join("")}`;
+    const r = target.getBoundingClientRect();
+    const x = Math.max(70, Math.min(innerWidth - 70, r.left + r.width / 2));
+    const below = r.top < 90;
+    t.classList.toggle("below", below);
+    t.style.left = x + "px";
+    t.style.top = (below ? r.bottom : r.top) + "px";
+    requestAnimationFrame(() => t.classList.add("show"));
+    clearTimeout(hideT);
+    hideT = setTimeout(hide, 3000);
+  }
+  function hide() {
+    clearTimeout(hideT);
+    if (tip) tip.classList.remove("show");
+    if (cur) { cur.classList.remove("lptip-on"); cur = null; }
+  }
+  // Dokunma / tıklama: aç, aynı çubuğa tekrar dokununca kapat
+  document.addEventListener("pointerdown", e => {
+    const t = e.target && e.target.closest ? e.target.closest("[data-lptip]") : null;
+    if (t) { if (t === cur && tip && tip.classList.contains("show")) hide(); else show(t); }
+    else hide();
+  }, true);
+  // Farede üzerine gelince
+  document.addEventListener("pointerover", e => {
+    if (e.pointerType !== "mouse") return;
+    const t = e.target && e.target.closest ? e.target.closest("[data-lptip]") : null;
+    if (t && t !== cur) show(t);
+  }, true);
+  document.addEventListener("pointerout", e => {
+    if (e.pointerType !== "mouse" || !cur) return;
+    const to = e.relatedTarget;
+    if (!to || !cur.contains(to)) hide();
+  }, true);
+  window.addEventListener("scroll", hide, true);
+  window.addEventListener("resize", hide);
+})();
+</script>
+<!-- /LP_TIP_V1 -->

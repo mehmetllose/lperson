@@ -241,6 +241,47 @@ async function sendToTokens(userId, tokens, payload) {
   return { sent };
 }
 
+/** Uygulama içi Bildirimler (recentShiftNotifs) için kategori. */
+function inboxKindForPush(data) {
+  const ct = String((data && data.ct) || "");
+  const rt = String((data && data.reqType) || "").toLowerCase();
+  const known = ["clock_in", "clock_out", "shift_plan", "request_adv", "request_leave", "request_hour", "request_shift_swap", "request_overtime", "request_help", "task"];
+  if (known.includes(ct)) return ct;
+  if (ct === "request_new" || ct === "request_resolved") {
+    if (rt === "adv") return "request_adv";
+    if (rt === "leave") return "request_leave";
+    if (rt === "overtime") return "request_overtime";
+    if (rt === "shift_swap") return "request_shift_swap";
+    if (rt === "help_visit") return "request_help";
+    return "request_hour";
+  }
+  return "shift_plan";
+}
+
+/**
+ * Sunucudan gönderilen her bildirimi kullanıcının kalıcı gelen kutusuna yaz.
+ * Cihaz kapalıyken / FCM jetonsuzken de uygulama içi Bildirimler sayfasında görünür.
+ */
+async function pushInboxEntry(userId, payload) {
+  const tag = String((payload && payload.tag) || "");
+  const title = String((payload && payload.title) || "");
+  const body = String((payload && payload.body) || "");
+  if (!userId || !title || !body) return;
+  const entry = {
+    id: tag || ("srv-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8)),
+    title,
+    body,
+    tag,
+    kind: inboxKindForPush(payload && payload.data),
+    t: Date.now(),
+  };
+  try {
+    await db().doc(`users/${userId}`).set({ recentShiftNotifs: FV().arrayUnion(entry) }, { merge: true });
+  } catch (e) {
+    console.warn("pushInboxEntry", userId, e.message);
+  }
+}
+
 /**
  * Alıcı listesine gönder. dedupeKey verilirse her kişi için `${dedupeKey}|${uid}` bir kez gönderilir.
  */
@@ -248,11 +289,12 @@ async function notifyRecipients(recipients, payload, dedupeKey) {
   let total = 0;
   for (const r of recipients || []) {
     if (!r || !r.id) continue;
+    if (dedupeKey && !(await claimPush(`${dedupeKey}|${r.id}`))) continue;
+    await pushInboxEntry(r.id, payload);
     if (!r.tokens || !r.tokens.length) {
       console.warn("FCM jetonu yok", r.id, payload.title);
       continue;
     }
-    if (dedupeKey && !(await claimPush(`${dedupeKey}|${r.id}`))) continue;
     const res = await sendToTokens(r.id, r.tokens, payload);
     total += res.sent;
   }
@@ -278,13 +320,14 @@ exports.onRecordWritePush = onDocumentWritten("records/{workerId}", async (event
 
   try { await syncShiftWatch(worker, dataAfter); } catch (e) { console.warn("syncShiftWatch", e.message); }
 
-  const today = istanbulTodayKey();
-  const statB = shiftStats(dataBefore[today]);
-  const statA = shiftStats(dataAfter[today]);
-
-  const openInc = statA.withStart > statB.withStart;
-  const closedInc = statA.closed > statB.closed;
-  if (!openInc && !closedInc) return;
+  const eventTime = new Date(event.time);
+  const dayKeys = [istanbulDateKey(eventTime), istanbulDateKey(new Date(eventTime.getTime() - 86400000))];
+  const changes = dayKeys.map(dateKey => {
+    const statB = shiftStats(dataBefore[dateKey]);
+    const statA = shiftStats(dataAfter[dateKey]);
+    return { dateKey, openInc: statA.withStart > statB.withStart, closedInc: statA.closed > statB.closed };
+  }).filter(change => change.openInc || change.closedInc);
+  if (!changes.length) return;
 
   const users = await companyUsers(worker.companyId);
   const ok = await companyAllowsPatronClockNotify(worker.companyId);
@@ -295,28 +338,30 @@ exports.onRecordWritePush = onDocumentWritten("records/{workerId}", async (event
   if (!recipients.length) return;
   const name = worker.name || "Çalışan";
 
-  if (openInc) {
-    const last = normalizeRec(dataAfter[today]).shifts.filter((x) => x.start && x.silent !== true).pop();
-    const t = last?.start || "?";
-    await notifyRecipients(recipients, {
-      title: "İşyeri · Giriş",
-      body: `${name} giriş yaptı — ${t}`,
-      tag: `ct-patron-in-${workerId}-${today}-${t}`,
-      data: { ct: "clock_in", workerId, companyId: worker.companyId, dateKey: today },
-    }, `ct-patron-in-${workerId}-${today}-${t}`);
-  }
+  for (const { dateKey, openInc, closedInc } of changes) {
+    if (openInc) {
+      const last = normalizeRec(dataAfter[dateKey]).shifts.filter((x) => x.start && x.silent !== true).pop();
+      const t = last?.start || "?";
+      await notifyRecipients(recipients, {
+        title: "İşyeri · Giriş",
+        body: `${name} giriş yaptı — ${t}`,
+        tag: `ct-patron-in-${workerId}-${dateKey}-${t}`,
+        data: { ct: "clock_in", workerId, companyId: worker.companyId, dateKey },
+      }, `ct-patron-in-${workerId}-${dateKey}-${t}`);
+    }
 
-  if (closedInc) {
-    const closed = normalizeRec(dataAfter[today]).shifts.filter((x) => x.start && x.end && x.silent !== true);
-    const last = closed[closed.length - 1];
-    const t = last?.end || "?";
-    const auto = last && last.autoOut ? " (otomatik)" : "";
-    await notifyRecipients(recipients, {
-      title: "İşyeri · Çıkış",
-      body: `${name} çıkış yaptı — ${t}${auto}`,
-      tag: `ct-patron-out-${workerId}-${today}-${t}`,
-      data: { ct: "clock_out", workerId, companyId: worker.companyId, dateKey: today },
-    }, `ct-patron-out-${workerId}-${today}-${t}`);
+    if (closedInc) {
+      const closed = normalizeRec(dataAfter[dateKey]).shifts.filter((x) => x.start && x.end && x.silent !== true);
+      const last = closed[closed.length - 1];
+      const t = last?.end || "?";
+      const auto = last && last.autoOut ? " (otomatik)" : "";
+      await notifyRecipients(recipients, {
+        title: "İşyeri · Çıkış",
+        body: `${name} çıkış yaptı — ${t}${auto}`,
+        tag: `ct-patron-out-${workerId}-${dateKey}-${t}`,
+        data: { ct: "clock_out", workerId, companyId: worker.companyId, dateKey },
+      }, `ct-patron-out-${workerId}-${dateKey}-${t}`);
+    }
   }
 });
 
@@ -330,13 +375,13 @@ exports.onTrayNotifCreatePush = onDocumentWritten("trayNotifs/{notifId}", async 
   const title = after.title || "Bildirim";
   const body = after.body || "";
   if (!body) return;
-  const tag = after.tag || `ct-tray-${event.params.notifId}`;
+  const tag = String(after.tag || `ct-tray-${event.params.notifId}`).replace(/^ct-mgr-req-/, "ct-req-");
   await notifyUser(userId, {
     title,
     body,
     tag,
     data: { ct: after.kind || "shift_plan", notifId: event.params.notifId, userId: String(userId) },
-  }, after.tag ? after.tag : `tray-${event.params.notifId}`);
+  }, after.tag ? tag : `tray-${event.params.notifId}`);
 });
 
 function fmtMoneyTr(n) {
@@ -469,8 +514,8 @@ exports.onRequestWritePush = onDocumentWritten("requests/{requestId}", async (ev
         body = `Sayın ${uName}, ${days} günlük izin talebiniz ${verdict}.`;
       }
     } else if (after.type === "hour") {
-      title = "Saat Düzenleme Talebi";
-      body = `Sayın ${uName}, ${after.dateKey || "—"} günü için saat düzenleme talebiniz ${verdict}.`;
+      title = "Saat Düzeltme Talebi";
+      body = `Sayın ${uName}, ${after.dateKey || "—"} günü için saat düzeltme talebiniz ${verdict}.`;
     } else if (after.type === "shift_swap") {
       if (after.byPatron && approved) return;
       title = "Vardiya Takası";
@@ -701,13 +746,23 @@ exports.shiftEndWatch = onSchedule({ schedule: "every 5 minutes", timeZone: "Eur
         continue;
       }
       if (w.stage === 2 && !autoOff && now >= Number(w.askedAt || now) + autoAfter * 60000) {
+        // Yanıt yok → otomatik çıkışı burada garanti et (tetikleyici gecikse bile).
+        const done = await autoClockOut(uid, w.dateKey, Number(w.idx), w.start, w.planEnd, "no_answer");
         const rref = db().doc(`requests/${w.otRequestId}`);
         const rs = await rref.get();
-        if (rs.exists && rs.data().status === "pending") {
-          // Yanıt yok → izin verilmedi say: istek reddedildi olarak kapanır, tetik otomatik çıkışı yapar
+        const reqPending = rs.exists && rs.data().status === "pending";
+        if (reqPending) {
+          // İstek reddedildi olarak kapanır; istemci/trigger kararı personele bildirir.
           await rref.set({ status: "rejected", resolvedAt: new Date().toISOString(), autoResolved: true, resolveNote: "Süre doldu, yanıt verilmedi" }, { merge: true });
+        } else if (!rs.exists && done) {
+          await notifyUser(uid, {
+            title: "Otomatik çıkış",
+            body: `Çıkış yapılmadığı için çıkışın ${w.planEnd} olarak otomatik yapıldı.`,
+            tag: `ct-myshift-auto-${uid}-${w.dateKey}`,
+            data: { ct: "shift_end_reminder", dateKey: w.dateKey },
+          }, `otauto-${doc.id}-${w.key}`);
         }
-        await doc.ref.set({ stage: 3, timeoutAt: now }, { merge: true });
+        await doc.ref.set({ stage: 10, timeoutAt: now }, { merge: true });
       }
     } catch (e) {
       console.warn("shiftEndWatch", doc.id, e.message);
@@ -831,10 +886,115 @@ exports.fetchDiyanetHolidays = onCall(async (request) => {
   }
 });
 
-// ── Şifre sıfırlama (OTP / telefon doğrulama — yalnızca sunucuda şifre yazılır) ──
+// ── Şifre sıfırlama (OTP / telefon doğrulama / e-posta — yalnızca sunucuda şifre yazılır) ──
 const crypto = require("crypto");
+const { defineSecret } = require("firebase-functions/params");
 
 const OTP_PEPPER = process.env.OTP_PEPPER || "lperson-reset-v1";
+
+// Brevo (ücretsiz günlük 300 e-posta) — değerler kullanıcı tarafından
+// `firebase functions:secrets:set BREVO_API_KEY` / `... RESET_FROM_EMAIL` ile girilir.
+const BREVO_API_KEY = defineSecret("BREVO_API_KEY");
+const RESET_FROM_EMAIL = defineSecret("RESET_FROM_EMAIL");
+
+function normalizeEmail(raw) {
+  return String(raw || "").trim().toLowerCase();
+}
+
+function isValidEmail(s) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s || ""));
+}
+
+function tsMillis(v) {
+  if (!v) return 0;
+  if (typeof v === "number") return v;
+  if (typeof v.toMillis === "function") return v.toMillis();
+  return 0;
+}
+
+async function findUserByEmail(email) {
+  const qs = await admin.firestore().collection("users").where("email", "==", email).limit(2).get();
+  const arr = [];
+  qs.forEach((doc) => arr.push({ id: doc.id, data: doc.data() }));
+  return arr;
+}
+
+function resetEmailHtml(code) {
+  return `<!doctype html><html><body style="margin:0;background:#0f1218;padding:24px;font-family:Arial,Helvetica,sans-serif;">
+  <div style="max-width:480px;margin:0 auto;background:#171c25;border:1px solid #2a3242;border-radius:14px;padding:28px;color:#e8edf5;">
+    <div style="font-size:20px;font-weight:800;color:#f5a623;margin-bottom:6px;">lPerson</div>
+    <div style="font-size:15px;font-weight:700;margin-bottom:10px;">Şifre sıfırlama kodu</div>
+    <div style="font-size:13px;line-height:1.5;color:#aab4c3;">Şifrenizi sıfırlamak için aşağıdaki kodu uygulamadaki ilgili alana girin. Kod <b>10 dakika</b> geçerlidir.</div>
+    <div style="margin:20px 0;padding:16px;background:#0f1218;border:1px solid #2a3242;border-radius:10px;text-align:center;font-size:30px;letter-spacing:8px;font-weight:800;color:#ffffff;">${code}</div>
+    <div style="font-size:12px;line-height:1.5;color:#7d8899;">Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz; şifreniz değişmez.</div>
+  </div>
+</body></html>`;
+}
+
+async function sendResetEmailByBrevo(toEmail, code) {
+  let apiKey = "";
+  let fromEmail = "";
+  try { apiKey = String(BREVO_API_KEY.value() || "").trim(); } catch (e) {}
+  try { fromEmail = String(RESET_FROM_EMAIL.value() || "").trim(); } catch (e) {}
+  if (!apiKey || !fromEmail) {
+    throw new HttpsError("failed-precondition", "E-posta gönderimi yapılandırılmamış (sunucu anahtarı eksik).");
+  }
+  const resp = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: { "api-key": apiKey, "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({
+      sender: { name: "lPerson", email: fromEmail },
+      to: [{ email: toEmail }],
+      subject: "lPerson şifre doğrulama kodunuz",
+      htmlContent: resetEmailHtml(code),
+    }),
+  });
+  if (!resp.ok) {
+    const txt = await resp.text().catch(() => "");
+    throw new Error(`brevo ${resp.status}: ${txt.slice(0, 200)}`);
+  }
+}
+
+async function requestPasswordResetByEmail(email) {
+  if (!isValidEmail(email)) {
+    throw new HttpsError("invalid-argument", "Geçerli bir e-posta adresi girin.");
+  }
+  const matches = await findUserByEmail(email);
+  if (matches.length === 0) {
+    throw new HttpsError("not-found", "Bu e-posta adresine kayıtlı hesap yok. Personel kartınızdaki adresi kontrol edin.");
+  }
+  if (matches.length > 1) {
+    throw new HttpsError("failed-precondition", "Bu e-posta birden fazla hesapta. Yöneticinizle iletişime geçin.");
+  }
+  const uid = matches[0].id;
+  const resetRef = admin.firestore().doc(`passwordResets/${uid}`);
+  const existing = await resetRef.get();
+  if (existing.exists) {
+    const last = tsMillis(existing.data().createdAt);
+    if (last && Date.now() - last < 60 * 1000) {
+      throw new HttpsError("resource-exhausted", "Kod yeni gönderildi. Lütfen 1 dakika sonra tekrar deneyin.");
+    }
+  }
+  const code = String(100000 + Math.floor(Math.random() * 900000));
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+  try {
+    await sendResetEmailByBrevo(email, code);
+  } catch (e) {
+    console.warn("sendResetEmailByBrevo:", e?.message || e);
+    if (e instanceof HttpsError) throw e;
+    const detail = String(e?.message || e).replace(/\s+/g, " ").slice(0, 180);
+    throw new HttpsError("unavailable", `Doğrulama e-postası gönderilemedi (${detail}).`);
+  }
+  await resetRef.set({
+    otpHash: otpHash(uid, code),
+    expiresAt,
+    method: "email",
+    email,
+    attempts: 0,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+  return { ok: true, uid, method: "email" };
+}
 
 function normalizePhoneDigitsTr(raw) {
   let d = String(raw || "").replace(/\D/g, "");
@@ -859,7 +1019,9 @@ async function findUserByPhoneDigits(phoneDigits) {
   return matches;
 }
 
-exports.requestPasswordReset = onCall(async (request) => {
+exports.requestPasswordReset = onCall({ secrets: [BREVO_API_KEY, RESET_FROM_EMAIL] }, async (request) => {
+  const email = normalizeEmail(request.data?.email);
+  if (email) return await requestPasswordResetByEmail(email);
   const phoneDigits = normalizePhoneDigitsTr(request.data?.phoneDigits);
   const smsOnly = request.data?.smsOnly === true;
   if (phoneDigits.length !== 10 || phoneDigits[0] !== "5") {
@@ -945,13 +1107,21 @@ exports.confirmPasswordResetOtp = onCall(async (request) => {
     throw new HttpsError("failed-precondition", "Önce kod isteyin.");
   }
   const data = doc.data();
-  if (data.method !== "fcm") {
+  const method = String(data.method || "");
+  if (method !== "fcm" && method !== "email") {
     throw new HttpsError("failed-precondition", "SMS doğrulaması gerekli.");
   }
   if (Date.now() > data.expiresAt) {
     throw new HttpsError("deadline-exceeded", "Kodun süresi doldu. Yeni kod isteyin.");
   }
+  if (method === "email" && Number(data.attempts || 0) >= 5) {
+    await doc.ref.delete().catch(() => {});
+    throw new HttpsError("resource-exhausted", "Çok fazla yanlış deneme. Yeni kod isteyin.");
+  }
   if (otpHash(uid, code) !== data.otpHash) {
+    if (method === "email") {
+      await doc.ref.update({ attempts: admin.firestore.FieldValue.increment(1) }).catch(() => {});
+    }
     throw new HttpsError("permission-denied", "Kod hatalı.");
   }
   await admin.firestore().doc(`users/${uid}`).update({ password: newPassword });

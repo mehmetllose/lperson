@@ -1,0 +1,110 @@
+<!-- LP_QR_ANY_V1: konum QR'larında kişiye özel izin (her QR kodunu okutabilir) -->
+<style id="lp-qr-any-css">
+  .qra-list{display:flex;flex-direction:column;}
+  .qra-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);}
+  .qra-row:last-child{border-bottom:0;}
+  .qra-av{width:32px;height:32px;border-radius:50%;flex:0 0 32px;background:var(--bg3);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:var(--text2);overflow:hidden;}
+  .qra-av img{width:100%;height:100%;object-fit:cover;}
+  .qra-name{font-size:13.5px;font-weight:600;color:var(--text);}
+  .qra-sub{font-size:11px;color:var(--text3);margin-top:1px;}
+  .qra-sw{position:relative;width:42px;height:24px;flex:0 0 42px;border-radius:12px;border:0;background:var(--bg3);cursor:pointer;transition:background .2s;box-shadow:inset 0 0 0 1px var(--border);}
+  .qra-sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3);}
+  .qra-sw.on{background:var(--accent);box-shadow:none;}
+  .qra-sw.on::after{transform:translateX(18px);}
+  .qra-sw:disabled{opacity:.5;cursor:wait;}
+</style>
+<script>
+(function () {
+  "use strict";
+  function anyQrAllowed(uid) {
+    var u = null;
+    try { u = (DB.users || []).find(function (x) { return x && x.id === uid; }); } catch (e) {}
+    if (!u && typeof currentUser !== "undefined" && currentUser && currentUser.id === uid) u = currentUser;
+    return !!(u && u.qrAnyLoc === true);
+  }
+  window.lpQrAnyAllowed = anyQrAllowed;
+
+  // Tarama kontrolü: izinli personel her konum QR'ını (ve ana QR'ı) okutabilir
+  var origCheck = window.qrLocationCheck;
+  if (typeof origCheck === "function") {
+    window.qrLocationCheck = function (uid, dateKey, scannedLocId) {
+      if (anyQrAllowed(uid)) return { ok: true };
+      return origCheck.apply(this, arguments);
+    };
+  }
+
+  function initials(n) {
+    return String(n || "?").trim().split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0); }).join("").toLocaleUpperCase("tr");
+  }
+  function avatar(u) {
+    var src = u.photoURL || u.photo || u.avatar || "";
+    if (src && /^(https?:|data:image)/.test(String(src))) return '<div class="qra-av"><img src="' + escHtml(String(src)) + '" alt=""></div>';
+    return '<div class="qra-av">' + escHtml(initials(u.name)) + '</div>';
+  }
+  function needLocName(uid) {
+    try {
+      var id = shiftQrLocIdFor(uid, todayKey());
+      if (!id) return "";
+      var l = getQrLocationsForUser(uid).find(function (x) { return x.id === id; });
+      return l ? (l.name || "") : "";
+    } catch (e) { return ""; }
+  }
+
+  function paintAnySection(card) {
+    if (!card) return;
+    var old = card.querySelector("#qra-sec");
+    if (old) old.remove();
+    var locs = [];
+    try { locs = getQrLocations(); } catch (e) {}
+    if (!locs.length) return;
+    var workers = [];
+    try { workers = getWorkers(); } catch (e) {}
+    var sec = document.createElement("div");
+    sec.id = "qra-sec";
+    var html = '<div class="section-hd" style="margin-top:18px;">Kişiye özel izin</div>'
+      + '<p class="qrl-hint">Açık olan personel, vardiyası hangi konuma atanmış olursa olsun tüm QR kodlarını okutabilir (ör. şubeler arası gezen sorumlu).</p>';
+    if (!workers.length) {
+      html += '<div class="qrl-empty">Henüz personel yok.</div>';
+    } else {
+      html += '<div class="qra-list">' + workers.map(function (u) {
+        var on = u.qrAnyLoc === true;
+        var need = needLocName(u.id);
+        var sub = on ? "Tüm QR kodları geçerli" : (need ? "Bugün: yalnızca «" + need + "»" : "Bugün konum kısıtı yok");
+        return '<div class="qra-row">' + avatar(u)
+          + '<div style="flex:1;min-width:0;"><div class="qra-name">' + escHtml(u.name || "Personel") + '</div><div class="qra-sub">' + escHtml(sub) + '</div></div>'
+          + '<button type="button" class="qra-sw' + (on ? " on" : "") + '" role="switch" aria-checked="' + (on ? "true" : "false") + '" aria-label="Her QR kodunu okutabilir" onclick="lpQrAnyToggle(\'' + escHtml(u.id) + '\', this)"></button></div>';
+      }).join("") + '</div>';
+    }
+    sec.innerHTML = html;
+    card.appendChild(sec);
+  }
+
+  var origCard = window.renderQrLocationsCard;
+  if (typeof origCard === "function") {
+    window.renderQrLocationsCard = function (patronCard) {
+      var r = origCard.apply(this, arguments);
+      try { paintAnySection(document.getElementById("qr-loc-card")); } catch (e) { console.warn("qr-any", e); }
+      return r;
+    };
+  }
+
+  window.lpQrAnyToggle = async function (uid, btn) {
+    if (!currentUser || currentUser.role !== "patron") return;
+    var ix = (DB.users || []).findIndex(function (u) { return u && u.id === uid; });
+    if (ix < 0) return;
+    var prev = DB.users[ix].qrAnyLoc === true;
+    var next = !prev;
+    DB.users[ix] = Object.assign({}, DB.users[ix], { qrAnyLoc: next });
+    if (btn) { btn.disabled = true; btn.classList.toggle("on", next); btn.setAttribute("aria-checked", next ? "true" : "false"); }
+    try {
+      await fsSetDoc("users", uid, { qrAnyLoc: next }, { merge: true });
+      try { localCacheSave(); } catch (e) {}
+      showToast(next ? (DB.users[ix].name || "Personel") + " artık tüm QR kodlarını okutabilir ✓" : (DB.users[ix].name || "Personel") + " yalnızca vardiyasının QR kodunu okutabilir");
+    } catch (e) {
+      DB.users[ix] = Object.assign({}, DB.users[ix], { qrAnyLoc: prev });
+      showToast("Kaydedilemedi, bağlantıyı kontrol edin", "err");
+    }
+    try { paintAnySection(document.getElementById("qr-loc-card")); } catch (e) {}
+  };
+})();
+</script>

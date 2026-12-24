@@ -1,0 +1,153 @@
+<!-- LP_LEAVE_LIMIT_V1: izin talebi saat sınırı (patron ayarı + personel engeli) -->
+<style>
+#lp-leave-rule-card .llr-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;}
+#lp-leave-rule-card .llr-row label{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;}
+#lp-leave-rule-card input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent,#f5c518);}
+#lp-leave-rule-card input[type=time],#lp-leave-rule-card select{background:var(--bg3);border:1px solid var(--border);border-radius:9px;color:var(--text);padding:7px 9px;font-size:13px;}
+#lp-leave-rule-card .llr-sub{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 10px 26px;font-size:12.5px;color:var(--text2);}
+#lp-leave-rule-card .llr-sub.off{opacity:.45;pointer-events:none;}
+#lp-leave-rule-card .llr-hint{font-size:11.5px;color:var(--text3);line-height:1.45;}
+#lp-leave-rule-card .llr-sum{font-size:12px;margin-top:10px;padding:9px 11px;border-radius:9px;background:var(--bg3);color:var(--text2);line-height:1.5;}
+.llr-modal-note{margin-bottom:12px;}
+</style>
+<script>
+(function () {
+  if (window.__lpLeaveLimitV1) return; window.__lpLeaveLimitV1 = 1;
+  const AY = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
+  const GUN = ["Pazar","Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi"];
+  const pad = n => String(n).padStart(2, "0");
+  const esc = s => (typeof escHtml === "function" ? escHtml(s) : String(s));
+  function rule() { try { return Object.assign({ winFrom: "08:00", winTo: "20:00", dlDays: 1, dlTime: "18:00" }, (getSettings() || {}).leaveReqRule || {}); } catch (e) { return {}; } }
+  function hm(s) { const p = String(s || "0:0").split(":"); return (+p[0] || 0) * 60 + (+p[1] || 0); }
+  function inWin(r, d) {
+    const f = hm(r.winFrom), t = hm(r.winTo), n = d.getHours() * 60 + d.getMinutes();
+    if (f === t) return true;
+    return f < t ? (n >= f && n < t) : (n >= f || n < t);
+  }
+  function keyToDate(k) { const p = String(k).split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function dateKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function deadlineFor(r, startKey) {
+    const d = keyToDate(startKey); d.setDate(d.getDate() - (+r.dlDays || 0));
+    const m = hm(r.dlTime); d.setHours(Math.floor(m / 60), m % 60, 0, 0); return d;
+  }
+  function fmtDay(d) { return d.getDate() + " " + AY[d.getMonth()] + " " + GUN[d.getDay()]; }
+  function fmtDl(d) { return fmtDay(d) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function earliestKey(r, now) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    for (let i = 0; i < 60; i++) { const k = dateKey(d); if (deadlineFor(r, k) >= now) return k; d.setDate(d.getDate() + 1); }
+    return dateKey(d);
+  }
+  function applies(r, hourly) { return !(hourly && r.skipHourly); }
+  function ruleSummary(r, hourly) {
+    const out = [];
+    if (!applies(r, hourly)) return out;
+    if (r.winOn) out.push("Talepler sadece <b>" + esc(r.winFrom) + " – " + esc(r.winTo) + "</b> arasında gönderilebilir.");
+    if (r.dlOn) { const n = +r.dlDays || 0; out.push("Son gönderim: <b>" + (n === 0 ? "izin günü" : n === 1 ? "izinden bir önceki gün" : "izinden " + n + " gün önce") + ", saat " + esc(r.dlTime) + "</b>."); }
+    return out;
+  }
+  function showErr(msg) {
+    const body = document.querySelector("#modal-container .modal-body");
+    if (body) {
+      let el = body.querySelector(".llr-err");
+      if (!el) { el = document.createElement("div"); el.className = "alert alert-warning llr-err llr-modal-note"; body.insertBefore(el, body.firstChild); }
+      el.innerHTML = msg;
+      try { el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) {}
+    }
+    if (typeof showToast === "function") showToast(msg.replace(/<[^>]+>/g, ""), "warn");
+  }
+  // Kaydet anında çağrılır (openLeaveRequestModal / openHourlyLeaveRequestModal içinden)
+  window.lpLeaveReqCheck = function (startKey, hourly) {
+    if (currentUser?.role !== "calisan") return true;
+    const r = rule();
+    if (!applies(r, hourly)) return true;
+    const now = new Date();
+    if (r.winOn && !inWin(r, now)) {
+      showErr("Şu an izin talebi gönderilemez. Patronunuz talepleri sadece <b>" + esc(r.winFrom) + " – " + esc(r.winTo) + "</b> saatleri arasında kabul ediyor.");
+      return false;
+    }
+    if (r.dlOn && startKey) {
+      const dl = deadlineFor(r, startKey);
+      if (now > dl) {
+        const ek = earliestKey(r, now);
+        showErr("Bu tarih için talep süresi geçti. " + esc(fmtDay(keyToDate(startKey))) + " izni için son gönderim <b>" + esc(fmtDl(dl)) + "</b> idi.<br>Şu an en erken <b>" + esc(fmtDay(keyToDate(ek))) + "</b> için izin isteyebilirsiniz.");
+        return false;
+      }
+    }
+    return true;
+  };
+  function decorateModal(hourly) {
+    try {
+      const r = rule();
+      const lines = ruleSummary(r, hourly);
+      if (!lines.length) return;
+      const body = document.querySelector("#modal-container .modal-body");
+      if (!body) return;
+      const now = new Date();
+      const closed = r.winOn && !inWin(r, now);
+      const box = document.createElement("div");
+      box.className = "alert " + (closed ? "alert-warning" : "alert-info") + " llr-modal-note";
+      box.innerHTML = "<b>⏰ İzin talebi kuralı</b><br>" + lines.join("<br>") + (closed ? "<br><b>Şu an gönderim saati dışındasınız.</b>" : "");
+      body.insertBefore(box, body.firstChild);
+      if (r.dlOn) {
+        const ek = earliestKey(r, now);
+        const ids = hourly ? ["hr-leave-date"] : ["leave-req-start", "leave-req-end"];
+        ids.forEach(id => { const el = document.getElementById(id); if (!el) return; el.min = ek; if (!el.value || el.value < ek) el.value = ek; });
+      }
+    } catch (e) { console.warn("llr modal", e); }
+  }
+  const oL = window.openLeaveRequestModal, oH = window.openHourlyLeaveRequestModal;
+  if (typeof oL === "function") window.openLeaveRequestModal = function () { const x = oL.apply(this, arguments); decorateModal(false); return x; };
+  if (typeof oH === "function") window.openHourlyLeaveRequestModal = function () { const x = oH.apply(this, arguments); decorateModal(true); return x; };
+
+  /* ── Ayarlar kartı (patron) ── */
+  const DAY_OPTS = [[0, "İzin günü"], [1, "1 gün önce"], [2, "2 gün önce"], [3, "3 gün önce"], [7, "1 hafta önce"]];
+  function renderCard() {
+    const card = document.getElementById("lp-leave-rule-card");
+    if (!card) return;
+    const isPat = currentUser?.role === "patron";
+    card.style.display = isPat ? "" : "none";
+    if (!isPat) return;
+    const r = rule();
+    const box = document.getElementById("lp-leave-rule-body");
+    box.innerHTML = `
+      <div class="llr-hint">Personelin izin talebini ne zaman gönderebileceğini sınırlayın. Kural dışında gönderilen talep engellenir ve personele nedeni gösterilir.</div>
+      <div class="llr-row"><label><input type="checkbox" id="llr-win-on" ${r.winOn ? "checked" : ""}/> Sadece belli saatlerde gönderilebilsin</label></div>
+      <div class="llr-sub ${r.winOn ? "" : "off"}" id="llr-win-sub"><input type="time" id="llr-win-from" value="${esc(r.winFrom)}"/> ile <input type="time" id="llr-win-to" value="${esc(r.winTo)}"/> arası</div>
+      <div class="llr-row"><label><input type="checkbox" id="llr-dl-on" ${r.dlOn ? "checked" : ""}/> Son gönderim zamanı olsun</label></div>
+      <div class="llr-sub ${r.dlOn ? "" : "off"}" id="llr-dl-sub">
+        <select id="llr-dl-days">${DAY_OPTS.map(o => `<option value="${o[0]}" ${(+r.dlDays || 0) === o[0] ? "selected" : ""}>${o[1]}</option>`).join("")}</select>
+        en geç saat <input type="time" id="llr-dl-time" value="${esc(r.dlTime)}"/>
+      </div>
+      <div class="llr-row"><label><input type="checkbox" id="llr-skip-hourly" ${r.skipHourly ? "checked" : ""}/> Saatlik izinler bu kurala takılmasın</label></div>
+      <div class="llr-sum" id="llr-sum"></div>`;
+    const sum = () => {
+      const x = rule(); const l = [];
+      if (x.winOn) l.push("Talepler " + x.winFrom + " – " + x.winTo + " arasında gönderilebilir.");
+      if (x.dlOn) { const ex = new Date(); ex.setDate(ex.getDate() + 3); const k = dateKey(ex); l.push("Örnek: " + fmtDay(ex) + " izni için son gönderim " + fmtDl(deadlineFor(x, k)) + "."); }
+      if ((x.winOn || x.dlOn) && x.skipHourly) l.push("Saatlik izinler serbest.");
+      document.getElementById("llr-sum").innerHTML = l.length ? l.map(esc).join("<br>") : "Kural kapalı: personel istediği zaman talep gönderebilir.";
+    };
+    const save = () => {
+      const comp = getCompany(); if (!comp) return;
+      if (!comp.settings) comp.settings = {};
+      const v = id => document.getElementById(id);
+      const nr = {
+        winOn: v("llr-win-on").checked, winFrom: v("llr-win-from").value || "08:00", winTo: v("llr-win-to").value || "20:00",
+        dlOn: v("llr-dl-on").checked, dlDays: +v("llr-dl-days").value || 0, dlTime: v("llr-dl-time").value || "18:00",
+        skipHourly: v("llr-skip-hourly").checked,
+      };
+      comp.settings.leaveReqRule = nr;
+      v("llr-win-sub").classList.toggle("off", !nr.winOn);
+      v("llr-dl-sub").classList.toggle("off", !nr.dlOn);
+      sum();
+      try { saveSettings(); } catch (e) {}
+      if (typeof showToast === "function") showToast("İzin talebi kuralı kaydedildi ✓");
+    };
+    box.querySelectorAll("input,select").forEach(el => el.addEventListener("change", save));
+    sum();
+  }
+  window.lpRenderLeaveRuleCard = renderCard;
+  const oS = window.loadSettingsPage;
+  if (typeof oS === "function") window.loadSettingsPage = function () { const x = oS.apply(this, arguments); try { renderCard(); } catch (e) { console.warn("llr card", e); } return x; };
+})();
+</script>

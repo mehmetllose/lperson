@@ -1,0 +1,250 @@
+<!-- LP_TIDY_V6: çok yer kaplayan bölümler açılır satırlara çevrildi (Bugün ve Ay Görünümü hariç) -->
+<style id="lp-tidy-v6">
+  .lpf-one > :first-child { flex: 1; min-width: 0; margin: 0 !important; }
+  .lpf-one > span:not(:first-child) { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #page-my-shifts .my-shift-legend { gap: 0; }
+  #page-my-shifts .my-shift-legend .mlc-sec-body > * + * { margin-top: 8px; }
+  .lpf-sec { margin: 0 0 6px; }
+  .lpf-sec > .lpf-one { min-height: 40px; }
+  .lpf-sec > .mlc-sec-body { padding: 4px 0 10px; }
+  #page-settings .card:has(> .lpf-one[aria-expanded="false"]),
+  #page-settings .card:has(> #qr-geo-settings-root > .lpf-one[aria-expanded="false"]) { padding-top: 12px !important; padding-bottom: 12px !important; }
+  .pdb-w-cell > .card:has(> .lpf-one) { min-height: 0 !important; }
+  .pdb-w-cell:has(> .card > .lpf-one[aria-expanded="false"]) { align-self: start; }
+  /* İstekler: tek satır başlık, sık satırlar */
+  #page-requests .req-filter-bar { margin-bottom: 8px; }
+  #page-requests .req-card-header { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 4px; }
+  #page-requests .req-actions { margin-top: 6px; }
+  #page-requests .lpf-pending .req-status-pending { display: none; }
+  @media (max-width: 700px) {
+    #page-requests .req-filter-bar { flex-wrap: nowrap; gap: 4px; }
+    #page-requests .req-filter-bar .tab { flex: 1 1 auto; min-width: 0; padding-left: 6px; padding-right: 6px; letter-spacing: 0 !important; font-size: 12px !important; }
+    #page-requests .req-actions .btn { flex: 1 1 auto; padding-left: 8px; padding-right: 8px; }
+  }
+  /* Genel Bakış: kişi başına tek satır */
+  .emp-stat-card.lpf-emp .emp-stat-card-header { margin-bottom: 0; }
+  .emp-stat-card.lpf-emp .emp-stat-grid, .emp-stat-card.lpf-emp .lpf-emp-go { display: none; }
+  .emp-stat-card.lpf-emp.open .emp-stat-grid { display: grid; margin-top: 12px; }
+  .emp-stat-card.lpf-emp.open .lpf-emp-go { display: block; width: 100%; margin-top: 10px; }
+  .emp-stat-card.lpf-emp .emp-stat-card-header > svg { transition: transform .18s; }
+  .emp-stat-card.lpf-emp.open .emp-stat-card-header > svg { transform: rotate(90deg); }
+  .lpf-emp-sum { text-align: right; font-size: 11px; color: var(--text3); white-space: nowrap; }
+  .lpf-emp-sum b { display: block; font-size: 14px; }
+  /* Profil: kilitli rozetler */
+  .uprof-badges.lpf-hide-off > .off { display: none; }
+  .uprof-badges > .lpf-off-btn { grid-column: 1 / -1; }
+</style>
+<script>
+(function () {
+  if (window.__lpTidyV6) return;
+  window.__lpTidyV6 = true;
+  const LS = "lp_fold_v1";
+  const $ = id => document.getElementById(id);
+  let state = {};
+  try { state = JSON.parse(localStorage.getItem(LS) || "{}") || {}; } catch (e) {}
+  const isOpen = (key, def) => key in state ? !!state[key] : !!def;
+  const remember = (key, on) => { state[key] = on ? 1 : 0; try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {} };
+  const setText = (el, v) => { v = v == null ? "" : String(v); if (el.textContent !== v) el.textContent = v; };
+  const clean = el => (el ? el.textContent : "").replace(/[^\p{L}\p{N}\s()/—.-]/gu, "").replace(/\s+/g, " ").trim();
+  const pressable = (el, flip) => {
+    el.tabIndex = 0; el.setAttribute("role", "button");
+    el.addEventListener("click", e => { e.stopPropagation(); flip(); });
+    el.addEventListener("dblclick", e => e.stopPropagation());
+    el.addEventListener("keydown", e => { if (e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); flip(); } });
+  };
+
+  /** title satırı açılır başlık olur, nodes (yoksa sonraki tüm kardeşler) altına girer. Tekrar çağrılınca yalnız değeri tazeler. */
+  function collapse(title, o) {
+    if (!title || !title.parentNode) return;
+    const old = title.parentNode;
+    if (old.classList.contains("lpf-one")) {
+      if (o.val && old.__lpVal) setText(old.children[1], o.val(old.nextElementSibling));
+      return;
+    }
+    const nodes = o.nodes || (() => { const a = []; for (let n = title.nextSibling; n; n = n.nextSibling) a.push(n); return a; })();
+    if (!nodes.some(n => n.nodeType === 1)) return;
+    let host = old, before = title;
+    if (o.section) { host = document.createElement("div"); host.className = "lpf-sec"; old.insertBefore(host, title); before = null; }
+    const hd = document.createElement("div"), body = document.createElement("div");
+    hd.className = "lpf-one"; body.className = "mlc-sec-body"; hd.__lpVal = true;
+    host.insertBefore(hd, before);
+    hd.append(title, document.createElement("span"), Object.assign(document.createElement("i"), { textContent: "›" }));
+    hd.after(body);
+    nodes.forEach(n => body.appendChild(n));
+    const def = typeof o.open === "function" ? o.open(body) : o.open;
+    hd.setAttribute("aria-expanded", String(isOpen(o.key, def)));
+    pressable(hd, () => { const on = hd.getAttribute("aria-expanded") !== "true"; hd.setAttribute("aria-expanded", String(on)); remember(o.key, on); });
+    if (o.val) setText(hd.children[1], o.val(body));
+  }
+  /** Ara başlıklarla ayrılmış listeyi (başlık, içerik, başlık, içerik…) bölümlere çevirir */
+  function sections(root, sel, cfg) {
+    root.querySelectorAll(sel).forEach(h => {
+      const c = cfg(clean(h), h);
+      if (!c) return;
+      const nodes = [];
+      if (!h.parentNode.classList.contains("lpf-one")) for (let n = h.nextSibling; n && !(n.nodeType === 1 && (n.matches(sel) || n.matches(".lpf-sec, details"))); n = n.nextSibling) nodes.push(n);
+      collapse(h, Object.assign({ section: true, nodes }, c));
+    });
+  }
+
+  const count = (el, sel, word) => { const n = el ? el.querySelectorAll(sel).length : 0; return n ? n + (word || "") : "Yok"; };
+  const S = () => { try { return getSettings() || {}; } catch (e) { return {}; } };
+  const comp = () => { try { return getCompany() || {}; } catch (e) { return {}; } };
+  const SET_VAL = {
+    "Profil Bilgileri": () => (typeof currentUser !== "undefined" && currentUser && currentUser.username) ? "@" + currentUser.username : "",
+    "Şirket Bilgileri": () => comp().name || "",
+    "QR giriş / çıkış sesi": () => "",
+    "Şubeler": b => { const m = /(\d+) şube/.exec(b.textContent); return m ? m[1] + " şube" : ""; },
+    "Haftalık İzin Günleri (Varsayılan)": () => (S().weeklyOff || []).map(d => ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"][d]).filter(Boolean).join(", "),
+    "İzin Türleri": b => { const l = b.querySelector("#leave-type-list"); return l && l.children.length ? l.children.length + " tür" : ""; },
+    "İzin Talebi Saat Sınırı": () => { const r = S().leaveReqRule || {}; return r.winOn || r.dlOn ? "Açık" : "Kapalı"; },
+    "Haftalık Çalışma Planları": () => { const n = (S().shiftTemplates || []).filter(t => t.type === "weekplan").length; return n ? n + " plan" : "Yok"; },
+    "Tekrarlayan Vardiya Şablonları": () => { const n = (S().shiftTemplates || []).filter(t => ["weekly", "monthly", "daily"].includes(t.type) && !t.ephemeral).length; return n ? n + " şablon" : "Yok"; },
+    "Resmi ve dini bayramlar (referans)": () => String(new Date().getFullYear())
+  };
+  // Kendi iç satırları olan ya da görünür kalması gereken kartlar
+  const SET_SKIP = ["ui-theme-settings-card", "anim-settings-card", "font-settings-card", "app-icon-card", "lp-vitrin-card", "month-line-colors-card", "my-row-prefs-card", "my-profile-card", "lp-notif-all", "lp-about-card", "app-update-card", "patron-subscription-card"];
+
+  const PAGES = {
+    settings(pg) {
+      pg.querySelectorAll(".card").forEach(card => {
+        if (SET_SKIP.includes(card.id)) return;
+        const t = card.querySelector(":scope > .card-title, :scope > .lpf-one > .card-title, :scope > #qr-geo-settings-root > .card-title, :scope > #qr-geo-settings-root > .lpf-one > .card-title");
+        if (!t) return;
+        const name = clean(t);
+        collapse(t, { key: "set:" + (card.id || name), open: false, val: SET_VAL[name] });
+      });
+    },
+    dashboard(pg) {
+      pg.querySelectorAll("#pdb-widgets .pdb-w-cell > .card").forEach(card => {
+        const t = card.querySelector(":scope > .lpf-one > div:first-child") || card.firstElementChild;
+        const name = clean(t);
+        if (/^Aylık Analiz/.test(name)) collapse(t, { key: "pd:monthly", open: false, val: b => { const v = b.querySelector(".stat-value-wrap"); return v ? v.textContent.trim() : ""; } });
+        else if (name === "Bekleyen İstekler") collapse(t, { key: "pd:pending", open: false, val: () => { const n = getPendingRequests().length; return n ? n + " bekliyor" : "Yok"; } });
+        else if (name === "Günlük Özet" || name === "Aktif Çalışanlar") collapse(t, { key: "pd:" + name, open: true });
+      });
+      const wd = (b, i) => { const e = b.querySelectorAll(".wd-v")[i]; return e ? e.textContent.trim() : ""; };
+      const W = {
+        checkin: { open: true }, shift: { open: true },
+        annual: { val: b => wd(b, 2) ? wd(b, 2) + " gün kaldı" : "" },
+        hourly: { val: b => wd(b, 1) ? "Bu ay " + wd(b, 1) : "" },
+        advance: { val: b => wd(b, 1) }
+      };
+      pg.querySelectorAll("#db-cards .cdb-w-cell").forEach(cell => {
+        const id = cell.dataset.cdbWid, c = W[id], t = cell.querySelector(".cdb-card-title");
+        if (c && t) collapse(t, Object.assign({ key: "wd:" + id, open: false }, c));
+      });
+    },
+    advances(pg) {
+      const list = $("adv-list");
+      if (!list) return;
+      sections(list, ".section-hd", name => {
+        const k = /^Avans/.test(name) ? "adv" : /^Ek Kazanç/.test(name) ? "ek" : "";
+        const n = b => b.querySelectorAll(".adv-row").length;
+        return k && { key: "av:" + k, open: b => n(b) > 0, val: b => n(b) ? n(b) + " kayıt" : "Yok" };
+      });
+      const hd = [...pg.querySelectorAll(".section-hd")].find(h => clean(h) === "Avans Kayıtları");
+      if (hd) hd.hidden = !!list.querySelector(".lpf-sec");
+    },
+    requests() {
+      const l = $("requests-list");
+      if (l) l.classList.toggle("lpf-pending", typeof reqFilter !== "undefined" && reqFilter === "pending");
+    },
+    overview(pg) {
+      pg.querySelectorAll(".emp-stat-card:not(.lpf-emp)").forEach(card => {
+        const hd = card.querySelector(".emp-stat-card-header"), grid = card.querySelector(".emp-stat-grid");
+        if (!hd || !grid) return;
+        const cell = l => { const c = [...grid.children].find(x => clean(x.firstElementChild) === l); return c && c.lastElementChild; };
+        const net = cell("Net Kalan"), hrs = cell("Toplam Saat");
+        const key = "ov:" + (card.getAttribute("onclick") || "");
+        const sum = document.createElement("div");
+        sum.className = "lpf-emp-sum";
+        if (net) { const b = document.createElement("b"); b.textContent = net.textContent.trim(); b.style.color = net.style.color; sum.append(b); }
+        if (hrs) sum.append(hrs.textContent.trim());
+        hd.insertBefore(sum, hd.querySelector(":scope > svg"));
+        const go = document.createElement("button");
+        go.type = "button"; go.className = "btn btn-secondary btn-sm lpf-emp-go"; go.textContent = "Ay görünümünü aç"; // tıklama kartın kendi onclick'ine gider
+        card.append(go);
+        const show = on => { card.classList.toggle("open", on); hd.setAttribute("aria-expanded", String(on)); };
+        card.classList.add("lpf-emp");
+        show(isOpen(key, false));
+        pressable(hd, () => { const on = !card.classList.contains("open"); show(on); remember(key, on); });
+      });
+    },
+    costs(pg) {
+      sections(pg, "#cost-content .chart-section-title", name => name === "Maliyet Dağılımı" && { key: "co:dist", open: false });
+    },
+    qr(pg) {
+      const card = $("qr-patron-card");
+      if (card) {
+        const tip = [...card.querySelectorAll(":scope > div")].find(d => /^Çalışan nasıl giriş/.test(clean(d)));
+        if (tip) {
+          const t = [...tip.querySelectorAll("div")].find(d => /^Çalışan nasıl giriş/.test(clean(d)) && !d.children.length);
+          if (t) collapse(t, { key: "qr:tip", open: false });
+        }
+        if (window.innerWidth <= 700) card.querySelectorAll(".qr-box").forEach(b => {
+          const t = b.querySelector(":scope > .lpf-one > div:first-child") || b.firstElementChild;
+          const inn = b.classList.contains("qr-box-in");
+          collapse(t, { key: inn ? "qr:in" : "qr:out", open: inn });
+        });
+      }
+      const loc = $("qr-loc-card");
+      if (loc) collapse(loc.querySelector(".section-hd"), { key: "qr:loc", open: false, val: b => count(b.querySelector(".qrl-list"), ":scope > .qrl-row") });
+    },
+    profile(pg) {
+      pg.querySelectorAll(".uprof-badges").forEach(g => {
+        const n = g.querySelectorAll(":scope > .off").length;
+        if (g.querySelector(".lpf-off-btn") || n < 4) return;
+        const btn = document.createElement("div");
+        btn.className = "lpf-one lpf-off-btn";
+        btn.innerHTML = "<b></b><span></span><i>›</i>";
+        btn.firstChild.textContent = "Kilitli rozetler";
+        btn.children[1].textContent = n;
+        const show = on => { g.classList.toggle("lpf-hide-off", !on); btn.setAttribute("aria-expanded", String(on)); };
+        const first = g.querySelector(":scope > .off");
+        g.insertBefore(btn, first);
+        show(isOpen("pr:off", false));
+        pressable(btn, () => { const on = btn.getAttribute("aria-expanded") !== "true"; show(on); remember("pr:off", on); });
+      });
+    },
+    "my-perf"(pg) {
+      sections(pg, "#my-perf-content .pf-section", name =>
+        name === "Bugün" ? { key: "pf:today", open: true }
+          : /^Puan nasıl oluştu/.test(name) ? { key: "pf:how", open: false }
+          : /^Gün gün/.test(name) ? { key: "pf:days", open: false, val: b => count(b, ".pf-day", " gün") } : null);
+    },
+    "my-shifts"(pg) {
+      const l = pg.querySelector(".my-shift-legend");
+      if (l) collapse(l.querySelector(":scope > .lpf-one > div:first-child") || l.firstElementChild, { key: "ms:legend", open: false });
+    }
+  };
+
+  function apply() {
+    const pg = document.querySelector(".page.active"), fn = pg && PAGES[pg.id.slice(5)];
+    if (!fn) return;
+    try { fn(pg); } catch (e) { console.warn("LP_TIDY_V6", e); }
+  }
+  // Sayfalar canlı veriyle yeniden çizildiğinde bölümler ekrana gelmeden tekrar toplanır
+  const root = $("page-settings") && $("page-settings").parentNode;
+  if (!root) return;
+  const OPT = { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] };
+  const mo = new MutationObserver(list => {
+    if (!list.some(m => m.type === "childList" || m.target.classList.contains("page"))) return;
+    apply();
+    mo.takeRecords();
+  });
+  mo.observe(root, OPT);
+  ["click", "change"].forEach(ev => root.addEventListener(ev, () => setTimeout(apply, 0)));
+
+  // Aramadan gelinen ayar kartı kapalıysa açılır (arama kartı .lpsr-flash ile işaretler)
+  new MutationObserver(list => list.forEach(m => {
+    const c = m.target;
+    if (!c.classList.contains("lpsr-flash") || /lpsr-flash/.test(m.oldValue || "")) return;
+    const hd = c.querySelector(":scope > .lpf-one, :scope > #qr-geo-settings-root > .lpf-one");
+    if (hd && hd.getAttribute("aria-expanded") === "false") hd.setAttribute("aria-expanded", "true");
+  })).observe($("page-settings"), { subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+  apply();
+})();
+</script>
+<!-- /LP_TIDY_V6 -->
+

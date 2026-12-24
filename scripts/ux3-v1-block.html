@@ -1,0 +1,289 @@
+<!-- LP_UX3_V1: kart üst çizgisi, canlı vardiya ilerlemesi, saate göre selamlama kartı, fotoğraflı çalışan seçici -->
+<style>
+  /* ── Vardiya planı: bugünkü vardiya ilerlemesi ── */
+  .splan-cell-inner.lp-sp-live{position:relative;overflow:hidden}
+  .lp-sp-bar{position:absolute;left:4px;right:4px;bottom:3px;height:4px;border-radius:99px;background:rgba(255,255,255,.08);pointer-events:none}
+  .lp-sp-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--accent);transition:width .6s ease}
+  .lp-sp-bar.on i{background:#22c55e;box-shadow:0 0 6px rgba(34,197,94,.6)}
+  .lp-sp-bar.done i{background:var(--text3)}
+  .lp-sp-now{display:block;font-size:9px;font-weight:800;margin-top:2px;color:#22c55e;letter-spacing:.2px}
+  .lp-sp-now.wait{color:var(--text3)}
+  /* ── Ana ekran kartları: üzerine gelince kalkan kartın üst çizgisi kesilmesin ── */
+  @supports (overflow-clip-margin: 1px){ .pdb-w-cell{overflow:clip!important;overflow-clip-margin:22px} }
+  @supports not (overflow-clip-margin: 1px){ html[data-anim="on"] .pdb-w-cell{padding-top:3px;margin-top:-3px} }
+  /* ── Selamlama kartı ── */
+  .lp-greet{position:relative;overflow:hidden;border-radius:16px;padding:14px 16px;border:1px solid rgba(255,255,255,.08);isolation:isolate}
+  .lp-greet::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--lpg-bg);transition:background 1s ease}
+  .lp-greet::after{content:"";position:absolute;z-index:-1;width:120px;height:120px;right:150px;top:-46px;border-radius:50%;background:var(--lpg-orb);filter:blur(2px);opacity:.9}
+  .lp-greet #pdb-greeting{color:#fff!important;text-shadow:0 1px 6px rgba(0,0,0,.25)}
+  .lp-greet #pdb-date{color:rgba(255,255,255,.82)!important}
+  .lp-greet[data-tod="morning"]{--lpg-bg:linear-gradient(120deg,#ffb347 0%,#ff7e5f 50%,#7b6cf6 100%);--lpg-orb:radial-gradient(circle,#fff6c9 0%,#ffd36e 40%,rgba(255,211,110,0) 70%)}
+  .lp-greet[data-tod="day"]{--lpg-bg:linear-gradient(120deg,#2f80ed 0%,#56ccf2 55%,#7fd8c4 100%);--lpg-orb:radial-gradient(circle,#fffbe0 0%,#ffe680 38%,rgba(255,230,128,0) 70%)}
+  .lp-greet[data-tod="evening"]{--lpg-bg:linear-gradient(120deg,#f2994a 0%,#c2417a 50%,#4b2a7a 100%);--lpg-orb:radial-gradient(circle,#ffe0b0 0%,#ff9a5a 40%,rgba(255,154,90,0) 70%)}
+  .lp-greet[data-tod="night"]{--lpg-bg:radial-gradient(1.2px 1.2px at 22% 30%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 46% 68%,#fff 50%,transparent 51%),radial-gradient(1.4px 1.4px at 63% 22%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 80% 58%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 12% 76%,#fff 50%,transparent 51%),linear-gradient(120deg,#0f1638 0%,#2a1f5c 60%,#4b2a7a 100%);--lpg-orb:radial-gradient(circle at 38% 40%,rgba(0,0,0,0) 34%,#f4f1d0 35%,#f4f1d0 46%,rgba(244,241,208,0) 47%)}
+  @media (max-width:640px){.lp-greet::after{right:-30px;top:-50px}}
+  @media (prefers-reduced-motion:reduce){.lp-greet::before{transition:none}}
+  /* ── Fotoğraflı çalışan seçici ── */
+  select.lpup-src{display:none!important}
+  .lpup{display:inline-flex;position:relative;min-width:0;max-width:100%;vertical-align:middle}
+  .lpup.lpup-full{display:flex;width:100%}
+  .lpup-btn{display:flex;align-items:center;gap:8px;width:100%;min-width:150px;max-width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:9px;color:var(--text);padding:5px 10px 5px 6px;font:inherit;font-size:13px;cursor:pointer;text-align:left;min-height:34px}
+  .lpup-btn:hover{border-color:var(--border2,var(--accent))}
+  .lpup-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .lpup-btn[disabled]{opacity:.55;cursor:default}
+  .lpup-nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+  .lpup-car{flex-shrink:0;opacity:.6}
+  .lpup-av{width:24px;height:24px;border-radius:50%;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;background-size:cover;background-position:center;overflow:hidden}
+  .lpup-av img{width:100%;height:100%;object-fit:cover;display:block}
+  .lpup-pan{position:fixed;z-index:300000;background:var(--bg2);border:1px solid var(--border);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.45);padding:6px;display:flex;flex-direction:column;max-height:min(60vh,420px)}
+  .lpup-pan.sheet{left:8px!important;right:8px!important;width:auto!important;bottom:max(8px,env(safe-area-inset-bottom));top:auto!important;max-height:70vh;border-radius:16px;animation:lpupUp .18s ease}
+  @keyframes lpupUp{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+  .lpup-q{margin:2px 2px 6px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:8px 10px;font:inherit;font-size:13px;outline:none}
+  .lpup-list{overflow-y:auto;overscroll-behavior:contain}
+  .lpup-it{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;cursor:pointer;font-size:13px;color:var(--text)}
+  .lpup-it:hover,.lpup-it.kb{background:var(--bg3)}
+  .lpup-it.sel{background:color-mix(in srgb,var(--accent) 16%,transparent);font-weight:700}
+  .lpup-it[aria-disabled="true"]{opacity:.45;cursor:default}
+  .lpup-it .lpup-av{width:30px;height:30px;font-size:10px}
+  .lpup-bd{position:fixed;inset:0;z-index:299999;background:rgba(0,0,0,.35)}
+</style>
+<script>
+(function () {
+  "use strict";
+  // ───────── 3) Vardiya planı canlı ilerleme ─────────
+  function hm(s) { const m = /^(\d{1,2}):(\d{2})/.exec(String(s || "").trim()); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+  function lpSplanLive() {
+    try {
+      if (typeof currentPage !== "undefined" && currentPage !== "shifts") return;
+      const tk = typeof todayKey === "function" ? todayKey() : "";
+      if (!tk) return;
+      const now = new Date();
+      const nowM = now.getHours() * 60 + now.getMinutes();
+      document.querySelectorAll('.splan-cell-inner[data-date-key="' + tk + '"]').forEach(cell => {
+        const tEl = cell.querySelector(".splan-cell-time");
+        const txt = tEl ? tEl.textContent : "";
+        const parts = String(txt).split(/[–-]/);
+        const s = hm(parts[0]), e0 = hm(parts[1]);
+        let bar = cell.querySelector(".lp-sp-bar"), lab = cell.querySelector(".lp-sp-now");
+        if (s == null || e0 == null) { if (bar) bar.remove(); if (lab) lab.remove(); cell.classList.remove("lp-sp-live"); return; }
+        let e = e0 <= s ? e0 + 1440 : e0;
+        let n = nowM; if (e > 1440 && n < s) n += 1440;
+        const p = Math.max(0, Math.min(1, (n - s) / (e - s)));
+        let working = false;
+        try { working = !!findOpenShiftForUser(cell.dataset.workerId); } catch (x) {}
+        cell.classList.add("lp-sp-live");
+        if (!bar) { bar = document.createElement("div"); bar.className = "lp-sp-bar"; bar.innerHTML = "<i></i>"; cell.appendChild(bar); }
+        bar.classList.toggle("on", working);
+        bar.classList.toggle("done", p >= 1 && !working);
+        bar.firstChild.style.width = (p * 100).toFixed(1) + "%";
+        const left = Math.max(0, e - n);
+        let msg = "", wait = false;
+        if (p <= 0) { msg = "Başlamadı"; wait = true; }
+        else if (p >= 1) { msg = working ? "Süre doldu" : "Bitti"; wait = !working; }
+        else msg = working ? (Math.floor(left / 60) ? Math.floor(left / 60) + "s " : "") + (left % 60) + "dk kaldı" : "İşte değil";
+        if (p > 0 && p < 1 && !working) wait = true;
+        if (!lab) { lab = document.createElement("span"); lab.className = "lp-sp-now"; (tEl.parentNode || cell).insertBefore(lab, tEl.nextSibling); }
+        lab.textContent = msg; lab.classList.toggle("wait", wait);
+        bar.title = cell.title = "Vardiya %" + Math.round(p * 100) + " · " + msg;
+      });
+    } catch (e) {}
+  }
+  function wrapFn(name, after) {
+    const orig = window[name];
+    if (typeof orig !== "function" || orig.__lpux3) return;
+    const w = function () { const r = orig.apply(this, arguments); try { after(); } catch (e) {} return r; };
+    w.__lpux3 = true;
+    window[name] = w;
+  }
+  // ───────── 5) Saate göre selamlama kartı ─────────
+  function tod(h) { return h >= 5 && h < 11 ? "morning" : h >= 11 && h < 17 ? "day" : h >= 17 && h < 21 ? "evening" : "night"; }
+  function lpGreetDecorate() {
+    try {
+      const g = document.getElementById("pdb-greeting");
+      if (!g) return;
+      const row = g.parentElement && g.parentElement.parentElement;
+      if (!row) return;
+      const h = new Date().getHours();
+      const t = tod(h);
+      row.classList.add("lp-greet");
+      if (row.dataset.tod !== t) row.dataset.tod = t;
+      // Gece 21:00'den sonra "İyi geceler"
+      if (t === "night" && (h >= 21 || h < 5)) {
+        const s = g.textContent || "";
+        if (/^İyi Akşamlar/.test(s)) g.textContent = s.replace(/^İyi Akşamlar/, "İyi Geceler").replace("👋", "🌙");
+      } else if (t === "morning") {
+        const s = g.textContent || ""; if (s.indexOf("👋") >= 0 && /^Günaydın/.test(s)) g.textContent = s.replace("👋", "☀️");
+      }
+    } catch (e) {}
+  }
+  // ───────── Fotoğraflı çalışan seçici ─────────
+  const PHOTO_OK = /^(data:image\/(jpeg|png|webp);base64,|https:\/\/)/;
+  function usersById() { const m = new Map(); try { (DB.users || []).forEach(u => { if (u && u.id) m.set(String(u.id), u); }); } catch (e) {} return m; }
+  function avHtml(u, label) {
+    if (!u) return '<span class="lpup-av" style="background:var(--bg3);color:var(--text3);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 0 0-3-3.87"/></svg></span>';
+    const col = u.color || "#5b9cf6";
+    if (u.photoUrl && PHOTO_OK.test(u.photoUrl)) return '<span class="lpup-av" style="background:' + col + '22;"><img alt="" loading="lazy" src="' + String(u.photoUrl).replace(/"/g, "&quot;") + '"></span>';
+    const init = String(u.name || label || "?").split(" ").filter(Boolean).map(c => c[0]).join("").slice(0, 2).toUpperCase();
+    return '<span class="lpup-av" style="background:' + col + '22;color:' + col + ';">' + escH(init) + "</span>";
+  }
+  function escH(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+  function isWorkerSelect(sel, um) {
+    if (!sel || sel.multiple || sel.dataset.lpup === "0") return false;
+    const opts = Array.from(sel.options);
+    if (!opts.length) return false;
+    let hit = 0;
+    opts.forEach(o => { if (um.has(String(o.value))) hit++; });
+    return hit >= 1 && hit >= opts.length * 0.5;
+  }
+  let openPan = null;
+  function closePan() {
+    if (!openPan) return;
+    try { openPan.pan.remove(); if (openPan.bd) openPan.bd.remove(); } catch (e) {}
+    const b = openPan.btn; openPan = null;
+    try { b.setAttribute("aria-expanded", "false"); } catch (e) {}
+    document.removeEventListener("keydown", onKey, true);
+  }
+  function onKey(ev) {
+    if (!openPan) return;
+    const items = Array.from(openPan.pan.querySelectorAll(".lpup-it:not([hidden]):not([aria-disabled='true'])"));
+    let i = items.findIndex(x => x.classList.contains("kb"));
+    if (ev.key === "Escape") { ev.preventDefault(); const b = openPan.btn; closePan(); b.focus(); }
+    else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      if (i < 0) i = items.findIndex(x => x.classList.contains("sel"));
+      i = ev.key === "ArrowDown" ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1);
+      items.forEach(x => x.classList.remove("kb"));
+      if (items[i]) { items[i].classList.add("kb"); items[i].scrollIntoView({ block: "nearest" }); }
+    } else if (ev.key === "Enter" && i >= 0) { ev.preventDefault(); items[i].click(); }
+  }
+  function choose(sel, v) {
+    if (String(sel.value) === String(v)) { closePan(); return; }
+    sel.value = v;
+    closePan();
+    try { sel.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) {}
+    try { sel.dispatchEvent(new Event("change", { bubbles: true })); } catch (e) {}
+  }
+  function openFor(sel, btn) {
+    if (openPan && openPan.btn === btn) { closePan(); return; }
+    closePan();
+    const um = usersById();
+    const opts = Array.from(sel.options);
+    const pan = document.createElement("div");
+    pan.className = "lpup-pan";
+    pan.setAttribute("role", "listbox");
+    const many = opts.length > 8;
+    pan.innerHTML = (many ? '<input class="lpup-q" type="search" placeholder="Ara…" aria-label="Personel ara">' : "") +
+      '<div class="lpup-list">' + opts.map((o, k) => {
+        const u = um.get(String(o.value));
+        const sel1 = o.selected ? " sel" : "";
+        return '<div class="lpup-it' + sel1 + '" role="option" data-k="' + k + '"' + (o.disabled ? ' aria-disabled="true"' : "") + ' aria-selected="' + (o.selected ? "true" : "false") + '">' + avHtml(u, o.text) + '<span class="lpup-nm">' + escH(o.text) + "</span></div>";
+      }).join("") + "</div>";
+    const sheet = window.innerWidth < 600;
+    let bd = null;
+    if (sheet) { bd = document.createElement("div"); bd.className = "lpup-bd"; bd.addEventListener("click", closePan); document.body.appendChild(bd); pan.classList.add("sheet"); }
+    document.body.appendChild(pan);
+    if (!sheet) {
+      const r = btn.getBoundingClientRect();
+      const w = Math.max(r.width, 220);
+      pan.style.width = w + "px";
+      pan.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
+      const below = window.innerHeight - r.bottom;
+      if (below < 260 && r.top > below) { pan.style.bottom = (window.innerHeight - r.top + 4) + "px"; }
+      else pan.style.top = (r.bottom + 4) + "px";
+    }
+    pan.addEventListener("click", ev => {
+      const it = ev.target.closest(".lpup-it");
+      if (!it || it.getAttribute("aria-disabled") === "true") return;
+      const o = sel.options[+it.dataset.k];
+      if (o) choose(sel, o.value);
+    });
+    const q = pan.querySelector(".lpup-q");
+    if (q) {
+      q.addEventListener("input", () => {
+        const t = q.value.toLocaleLowerCase("tr-TR").trim();
+        pan.querySelectorAll(".lpup-it").forEach(it => { it.hidden = !!t && it.textContent.toLocaleLowerCase("tr-TR").indexOf(t) < 0; });
+      });
+      if (!sheet) setTimeout(() => q.focus(), 0);
+    }
+    const cur = pan.querySelector(".lpup-it.sel");
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+    openPan = { pan, btn, bd };
+    btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("keydown", onKey, true);
+  }
+  document.addEventListener("pointerdown", ev => {
+    if (!openPan) return;
+    if (openPan.pan.contains(ev.target) || openPan.btn.contains(ev.target)) return;
+    closePan();
+  }, true);
+  window.addEventListener("resize", () => closePan());
+  document.addEventListener("scroll", ev => { if (openPan && !openPan.pan.contains(ev.target)) closePan(); }, true);
+
+  function syncBtn(sel) {
+    const w = sel.__lpup; if (!w) return;
+    const um = usersById();
+    const o = sel.options[sel.selectedIndex];
+    const u = o ? um.get(String(o.value)) : null;
+    const key = (o ? o.value + "|" + o.text : "") + "|" + (u ? (u.photoUrl ? u.photoUrl.length : 0) + (u.color || "") : "") + "|" + sel.disabled;
+    if (w.key === key) return;
+    w.key = key;
+    w.btn.disabled = !!sel.disabled;
+    w.btn.innerHTML = avHtml(u, o && o.text) + '<span class="lpup-nm">' + escH(o ? o.text : "Seçin") + '</span><svg class="lpup-car" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>';
+  }
+  function enhance(sel) {
+    if (sel.__lpup) { syncBtn(sel); return; }
+    const box = document.createElement("span");
+    box.className = "lpup";
+    const st = sel.getAttribute("style") || "";
+    if (/width\s*:\s*100%/.test(st) || sel.classList.contains("w-full")) box.classList.add("lpup-full");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "lpup-btn";
+    btn.setAttribute("aria-haspopup", "listbox");
+    btn.setAttribute("aria-expanded", "false");
+    const lab = sel.getAttribute("aria-label") || "Personel";
+    btn.setAttribute("aria-label", lab);
+    btn.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); if (!sel.disabled) openFor(sel, btn); });
+    box.appendChild(btn);
+    sel.insertAdjacentElement("afterend", box);
+    sel.classList.add("lpup-src");
+    sel.dataset.lpup = "1";
+    sel.__lpup = { btn, box, key: "" };
+    // Kod "sel.value = x" yazınca da düğme güncellensin
+    try {
+      const P = HTMLSelectElement.prototype;
+      const dv = Object.getOwnPropertyDescriptor(P, "value"), di = Object.getOwnPropertyDescriptor(P, "selectedIndex");
+      Object.defineProperty(sel, "value", { configurable: true, get() { return dv.get.call(this); }, set(v) { dv.set.call(this, v); syncBtn(this); } });
+      Object.defineProperty(sel, "selectedIndex", { configurable: true, get() { return di.get.call(this); }, set(v) { di.set.call(this, v); syncBtn(this); } });
+    } catch (e) {}
+    sel.addEventListener("change", () => syncBtn(sel));
+    new MutationObserver(() => syncBtn(sel)).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "selected"] });
+    syncBtn(sel);
+  }
+  let scanT = 0;
+  function scan() {
+    scanT = 0;
+    try {
+      const um = usersById();
+      if (!um.size) return;
+      document.querySelectorAll("select").forEach(sel => {
+        if (sel.__lpup) { if (!sel.isConnected) return; syncBtn(sel); return; }
+        if (sel.dataset.lpup === "1") return;
+        if (isWorkerSelect(sel, um)) enhance(sel);
+      });
+    } catch (e) {}
+  }
+  function queueScan() { if (!scanT) scanT = setTimeout(scan, 120); }
+  window.lpUserPickerScan = scan;
+
+  function boot() {
+    wrapFn("renderShiftPlanPage", lpSplanLive);
+    wrapFn("renderPatronDashboard", lpGreetDecorate);
+    setInterval(() => { lpSplanLive(); lpGreetDecorate(); }, 60000);
+    try { new MutationObserver(queueScan).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+    queueScan();
+    lpGreetDecorate();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();
+</script>

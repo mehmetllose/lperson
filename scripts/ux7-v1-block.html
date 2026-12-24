@@ -1,0 +1,165 @@
+<!-- LP_UX7_V1: sol panel Hesap grubu + ayar kartları birleştirme -->
+<style id="lp-ux7-css">
+  #nav-profile{display:none!important}
+  .nav-section-label.lp-ux7-hide,.nav-item.lp-ux7-hide{display:none!important}
+  #nav-user-avatar{transition:box-shadow .2s ease,transform .2s ease}
+  #nav-user-avatar:hover{box-shadow:0 0 0 2px var(--accent);transform:scale(1.04)}
+  .nav-user .nav-user-name{cursor:pointer}
+  .nav-user .nav-user-name:hover{text-decoration:underline;text-underline-offset:3px}
+  /* birleşik ayar kartları */
+  #page-settings .card.lp-nested{background:none!important;border:0!important;box-shadow:none!important;border-radius:0!important;
+    margin:14px 0 0!important;padding:14px 0 0!important;border-top:1px solid var(--border)!important;break-inside:auto;animation:none!important;transform:none!important;width:auto!important;max-width:none!important}
+  #page-settings .card.lp-nested.lp-first{border-top:0!important;margin-top:4px!important;padding-top:0!important}
+  #page-settings .card.lp-nested > .card-title{font-size:12px!important;opacity:.85;margin-bottom:10px!important}
+  #page-settings .card.lp-nested:hover{transform:none!important;box-shadow:none!important}
+  #lp-about-card .lp-about-ver{font-size:11px;color:var(--text3);margin:-4px 0 4px}
+</style>
+<script>
+(function () {
+  "use strict";
+  const txt = el => ((el && el.textContent) || "").trim().replace(/\s+/g, " ");
+  // ───────── Sol panel ─────────
+  function navSetup() {
+    const std = document.getElementById("nav-standard-app");
+    if (!std || document.getElementById("lp-nav-hesap")) return;
+    document.querySelectorAll("#nav-standard-app .nav-section-label").forEach(l => {
+      const t = txt(l);
+      if (t === "Kişisel" || t === "Geri Bildirim") l.classList.add("lp-ux7-hide");
+    });
+    const grp = document.createElement("div");
+    grp.id = "lp-nav-hesap";
+    grp.innerHTML = '<div class="nav-section-label" style="margin-top:10px;">Hesap</div>';
+    ["nav-settings", "nav-worker-settings", "nav-wishbox"].forEach(id => { const b = document.getElementById(id); if (b) grp.appendChild(b); });
+    std.appendChild(grp);
+    const nm = document.getElementById("nav-username");
+    if (nm && !nm.__lpux7) {
+      nm.__lpux7 = true; nm.title = "Profilim";
+      nm.addEventListener("click", () => { try { navTo("profile"); closeSidebar(); } catch (e) {} });
+    }
+    const av = document.getElementById("nav-user-avatar");
+    if (av && !av.__lpux7) {
+      av.__lpux7 = true;
+      let navT = 0;
+      // Tek dokunuş → Profilim; 5 hızlı dokunuş → gizli menü (patron: tema, personel: gizli köşe)
+      av.addEventListener("click", e => {
+        e.stopImmediatePropagation(); e.preventDefault();
+        clearTimeout(navT);
+        let opened = false;
+        const unlock = () => {
+          opened = true;
+          try { (currentUser && currentUser.role === "patron" ? openPatronThemePicker : openStaffHiddenCorner)(); } catch (x) {}
+        };
+        try { handleSecretFastTap("nav-user-avatar", unlock, null); } catch (x) {}
+        if (!opened) navT = setTimeout(() => { try { navTo("profile"); closeSidebar(); } catch (x) {} }, 450);
+      }, true);
+    }
+    const fixTitle = () => { if (av) { av.title = "Profilim (5 hızlı dokunuş: gizli menü)"; av.style.cursor = "pointer"; } };
+    fixTitle(); setTimeout(fixTitle, 3000);
+    const sync = () => {
+      setTimeout(fixTitle, 50);
+      const pn = document.getElementById("patron-nav"), cn = document.getElementById("calisan-nav");
+      const pOn = pn && getComputedStyle(pn).display !== "none";
+      const cOn = cn && getComputedStyle(cn).display !== "none";
+      const s1 = document.getElementById("nav-settings"), s2 = document.getElementById("nav-worker-settings");
+      if (s1) s1.classList.toggle("lp-ux7-hide", !pOn && cOn);
+      if (s2) s2.classList.toggle("lp-ux7-hide", !cOn || pOn);
+      if (s1 && s2 && !pOn && !cOn) s2.classList.add("lp-ux7-hide");
+    };
+    sync();
+    try {
+      const mo = new MutationObserver(sync);
+      ["patron-nav", "calisan-nav"].forEach(id => { const n = document.getElementById(id); if (n) mo.observe(n, { attributes: true, attributeFilter: ["style", "class"] }); });
+    } catch (e) {}
+    window.__lpUx7NavSync = sync;
+  }
+
+  // ───────── Ayarlar ─────────
+  const MERGES = [];
+  function nest(host, card) {
+    if (!host || !card || card.parentNode === host) return;
+    card.classList.add("lp-nested"); card.classList.remove("lp-sg-off");
+    host.appendChild(card);
+  }
+  function findCardByTitle(root, re) {
+    return [...root.querySelectorAll(".settings-masonry > .card")].find(c => re.test(txt(c.querySelector(".card-title"))));
+  }
+  function settingsSetup() {
+    const page = document.getElementById("page-settings");
+    const mas = page && page.querySelector(".settings-masonry");
+    if (!mas || mas.__lpux7) return;
+    mas.__lpux7 = true;
+    // 5) Profilim + Profil Bilgileri
+    const prof = document.getElementById("my-profile-card");
+    const info = findCardByTitle(page, /^Profil Bilgileri/);
+    if (prof && info) { nest(prof, info); }
+    // 6) Bildirim kartları tek kartta
+    const nIds = ["calisan-notif-settings-card", "native-push-settings-card", "worker-notification-prefs-card", "notif-settings-card"];
+    const nCards = nIds.map(id => document.getElementById(id)).filter(c => c && c.parentNode === mas);
+    if (nCards.length) {
+      const all = document.createElement("div");
+      all.className = "card"; all.id = "lp-notif-all";
+      all.innerHTML = '<div class="card-title">🔔 Bildirimler</div>';
+      mas.insertBefore(all, nCards[0]);
+      nCards.forEach(c => nest(all, c));
+      MERGES.push(all);
+    }
+    // 7) Hakkında: güncelleme + yenilikler en alta
+    const up = document.getElementById("app-update-card"), wn = document.getElementById("whatsnew-card");
+    if (up || wn) {
+      const ab = document.createElement("div");
+      ab.className = "card"; ab.id = "lp-about-card";
+      let ver = ""; try { ver = (document.getElementById("nav-app-version") || {}).textContent || ""; } catch (e) {}
+      ab.innerHTML = '<div class="card-title">ℹ️ Hakkında</div>' + (ver ? '<div class="lp-about-ver">lPerson ' + String(ver).replace(/[<>&]/g, "") + '</div>' : "");
+      ab.style.marginTop = "16px";
+      { const wide = page.querySelector(".settings-wide"); (wide && wide.parentNode === mas.parentNode ? wide : mas).after(ab); }
+      [up, wn].forEach(c => nest(ab, c));
+      MERGES.push(ab);
+    }
+    if (prof) MERGES.push(prof);
+  }
+  function refresh() {
+    MERGES.forEach(host => {
+      const kids = [...host.children].filter(c => c.classList && c.classList.contains("lp-nested"));
+      let first = true, any = false;
+      kids.forEach(c => {
+        const vis = c.style.display !== "none" && getComputedStyle(c).display !== "none";
+        c.classList.toggle("lp-first", vis && first && host.id !== "my-profile-card");
+        if (vis) { first = false; any = true; }
+      });
+      if (host.id === "lp-about-card") return aboutTab();
+      if (host.id !== "my-profile-card") host.style.display = any ? "" : "none";
+    });
+  }
+  function aboutTab() {
+    const ab = document.getElementById("lp-about-card"); if (!ab) return;
+    let cur = "hesap"; try { cur = localStorage.getItem("lp_settings_group_v1") || "hesap"; } catch (e) {}
+    const kidsVis = [...ab.querySelectorAll(":scope > .lp-nested")].some(c => c.style.display !== "none" && getComputedStyle(c).display !== "none");
+    ab.style.display = kidsVis && (cur === "hesap" || cur === "all") ? "" : "none";
+  }
+  function wrapGroups() {
+    const g = window.lpApplySettingsGroups;
+    if (typeof g !== "function" || g.__lpux7) return;
+    const w = function () { const r = g.apply(this, arguments); try { aboutTab(); } catch (e) {} return r; };
+    w.__lpux7 = true; window.lpApplySettingsGroups = w;
+  }
+  function run() {
+    wrapGroups();
+    try { navSetup(); } catch (e) {}
+    try { settingsSetup(); refresh(); } catch (e) {}
+  }
+  const ls = window.loadSettingsPage;
+  if (typeof ls === "function" && !ls.__lpux7) {
+    const w = function () {
+      try { settingsSetup(); } catch (e) {}
+      const r = ls.apply(this, arguments);
+      try { refresh(); window.lpApplySettingsGroups && window.lpApplySettingsGroups(); } catch (e) {}
+      setTimeout(() => { try { refresh(); window.lpApplySettingsGroups && window.lpApplySettingsGroups(); } catch (e) {} }, 450);
+      return r;
+    };
+    w.__lpux7 = true; window.loadSettingsPage = w;
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run); else run();
+  setTimeout(run, 1500);
+})();
+</script>
+<!-- /LP_UX7_V1 -->
